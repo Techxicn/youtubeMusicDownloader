@@ -34,6 +34,8 @@ class FakeDownloader:
         audio_format: str,
         expected_duration_s: int | None,
         workdir: Path,
+        progress: Any = None,
+        cancel_event: Any = None,
     ) -> AudioDownload:
         self.calls.append(
             {

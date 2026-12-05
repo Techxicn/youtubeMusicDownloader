@@ -35,11 +35,16 @@ class PermanentDownloadError(DownloadError):
     """Fallo definitivo (no disponible, región, privado, sin audio): no reintentar."""
 
 
+class DownloadCancelled(YtmDlError):
+    """La descarga se canceló a petición del usuario (Ctrl+C inmediato)."""
+
+
 class TaggerError(YtmDlError):
     """No se pudieron escribir o verificar las etiquetas."""
 
 
 __all__ = [
+    "DownloadCancelled",
     "DownloadError",
     "NetworkError",
     "PermanentDownloadError",

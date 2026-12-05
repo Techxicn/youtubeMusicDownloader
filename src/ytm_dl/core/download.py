@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from ytm_dl.config import Config
 from ytm_dl.core.cover import CoverFetcher, save_album_cover
@@ -180,18 +180,40 @@ class DownloadService:
             )
 
         self.tracks.update_status(video_id, TrackStatus.DOWNLOADING, when=self._now())
-        workdir = self._workdir(config, video_id)
+        try:
+            return self.process_track(track, audio_format=audio_format, dest=dest, force=force)
+        except (DownloadError, TaggerError, OSError) as exc:
+            self._mark_error(track, exc)
+            raise
+
+    def process_track(
+        self,
+        track: Track,
+        *,
+        audio_format: str | None = None,
+        dest: Path | None = None,
+        force: bool = False,
+        progress: Callable[[float, str | None], None] | None = None,
+        cancel_event: Any | None = None,
+    ) -> DownloadOutcome:
+        """Descarga una pista **ya reclamada** (estado `downloading`).
+
+        No decide estados de error: la cola clasifica y reintenta; aquí solo se
+        hace el trabajo de red/archivo y se marca `done` con las medidas.
+        """
+        config = replace(self.config, music_dir=Path(dest)) if dest is not None else self.config
+        target = choose_target(track)
+        workdir = self._workdir(config, track.video_id)
         try:
             audio = self.downloader.download(
                 target.video_id,
                 audio_format=audio_format or config.audio_format,
                 expected_duration_s=track.duration_s,
                 workdir=workdir,
+                progress=progress,
+                cancel_event=cancel_event,
             )
             return self._finish(track, target, audio, config, force)
-        except (DownloadError, TaggerError, OSError) as exc:
-            self._mark_error(track, exc)
-            raise
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
             remove_empty_tmp_root(Path(config.music_dir))
@@ -240,14 +262,15 @@ class DownloadService:
 
         self._mover(audio.path, final_path)
 
-        self.tracks.update_status(
+        self.tracks.mark_done(
             track.video_id,
-            TrackStatus.DONE,
             file_path=str(final_path),
-            error_msg=None,
+            when=self._now(),
+            size_bytes=audio.size_bytes,
+            bitrate_kbps=audio.bitrate_kbps,
+            measured_duration_s=audio.duration_s,
             downloaded_video_id=target.video_id,
             source_note=target.note,
-            when=self._now(),
         )
         log.debug("Descargada %s → %s", track.video_id, final_path)
 

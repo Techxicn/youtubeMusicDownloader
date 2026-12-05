@@ -50,7 +50,15 @@ class FakeClient:
         self.creates = creates
         self.calls: list[tuple[str, str, Path]] = []
 
-    def fetch(self, video_id: str, *, audio_format: str, out_dir: Path) -> RawDownload:
+    def fetch(
+        self,
+        video_id: str,
+        *,
+        audio_format: str,
+        out_dir: Path,
+        progress: Any = None,
+        cancel_event: Any = None,
+    ) -> RawDownload:
         self.calls.append((video_id, audio_format, out_dir))
         if self.error is not None:
             raise self.error

@@ -23,7 +23,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-from ytm_dl.core.errors import PermanentDownloadError, TransientDownloadError
+from ytm_dl.core.errors import (
+    DownloadCancelled,
+    PermanentDownloadError,
+    TransientDownloadError,
+)
 from ytm_dl.logging_setup import get_logger
 
 log = get_logger("core.downloader")
@@ -69,6 +73,9 @@ _PERMANENT_MARKERS: Final = (
 )
 
 
+ProgressFn = Callable[[float, str | None], None]
+
+
 def classify_download_error(message: str) -> type[Exception]:
     """Traduce el mensaje de `yt-dlp` a error transitorio o permanente.
 
@@ -76,6 +83,8 @@ def classify_download_error(message: str) -> type[Exception]:
     «unavailable» y debe reintentarse); sin coincidencia, se asume transitorio.
     """
     text = message.lower()
+    if "descarga cancelada" in text:
+        return DownloadCancelled
     if any(marker in text for marker in _TRANSIENT_MARKERS):
         return TransientDownloadError
     if any(marker in text for marker in _PERMANENT_MARKERS):
@@ -273,8 +282,29 @@ class YtDlpClient:
         # y node se habilita como alternativa si está instalado.
         self.js_runtimes: dict[str, Any] = dict(js_runtimes or {"deno": {}, "node": {}})
 
-    def fetch(self, video_id: str, *, audio_format: str, out_dir: Path) -> RawDownload:
+    def fetch(
+        self,
+        video_id: str,
+        *,
+        audio_format: str,
+        out_dir: Path,
+        progress: ProgressFn | None = None,
+        cancel_event: Any | None = None,
+    ) -> RawDownload:
         yt_dlp = importlib.import_module("yt_dlp")
+        if cancel_event is not None and cancel_event.is_set():
+            raise DownloadCancelled("descarga cancelada antes de empezar")
+
+        def hook(status: dict[str, Any]) -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                raise DownloadCancelled("descarga cancelada")
+            if progress is None or status.get("status") != "downloading":
+                return
+            total = status.get("total_bytes") or status.get("total_bytes_estimate")
+            downloaded = status.get("downloaded_bytes") or 0
+            percent = (downloaded / total * 100) if total else 0.0
+            progress(percent, status.get("_speed_str") or status.get("speed"))
+
         out_dir.mkdir(parents=True, exist_ok=True)
         selector = OPUS_FORMAT_SELECTOR if audio_format == "opus" else M4A_FORMAT_SELECTOR
         options = {
@@ -289,12 +319,15 @@ class YtDlpClient:
             "overwrites": True,
             "retries": 0,  # el reintento es de la fase 4
             "logger": _SilentLogger(),
+            "progress_hooks": [hook],
         }
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 info = ydl.extract_info(
                     f"https://music.youtube.com/watch?v={video_id}", download=True
                 )
+        except DownloadCancelled:
+            raise
         except Exception as exc:  # yt-dlp lanza DownloadError y otras genéricas
             error_type = classify_download_error(str(exc))
             raise error_type(f"yt-dlp: {_shorten(str(exc))}") from exc
@@ -399,6 +432,8 @@ class Downloader:
         audio_format: str | None = None,
         expected_duration_s: int | None = None,
         workdir: Path | None = None,
+        progress: ProgressFn | None = None,
+        cancel_event: Any | None = None,
     ) -> AudioDownload:
         """Descarga y deja el audio listo en `workdir` (sin moverlo al destino)."""
         requested_format = audio_format or self.audio_format
@@ -408,7 +443,13 @@ class Downloader:
         target_dir = Path(workdir) if workdir is not None else self.workdir_for(video_id)
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        raw = self.client.fetch(video_id, audio_format=requested_format, out_dir=target_dir)
+        raw = self.client.fetch(
+            video_id,
+            audio_format=requested_format,
+            out_dir=target_dir,
+            progress=progress,
+            cancel_event=cancel_event,
+        )
         actual_format = raw.audio_format
         if actual_format not in {"opus", "m4a"}:
             raise PermanentDownloadError(
