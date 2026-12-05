@@ -58,12 +58,16 @@ CIRCUIT_BREAKER_MESSAGE: Final = (
 )
 SPACE_MESSAGE: Final = "espacio libre insuficiente en el directorio de música"
 
+# Señales de límite/bloqueo temporal. Ojo: «sign in to confirm your age» es un
+# bloqueo por edad (permanente), no un límite de peticiones; por eso se exige la
+# frase completa del muro anti-bot.
 RATE_LIMIT_MARKERS: Final = (
     "429",
     "too many requests",
     "rate limit",
     "rate-limit",
-    "sign in to confirm",
+    "confirm you're not a bot",
+    "confirm you’re not a bot",
     "unusual traffic",
     "try again later",
     "quota",
@@ -120,6 +124,7 @@ class QueueController:
         self._paused = threading.Event()
         self._cond = threading.Condition()
         self._reason: str | None = None
+        self._user_interrupt = False
 
     # -- estado
     @property
@@ -139,15 +144,28 @@ class QueueController:
         return self._reason
 
     @property
+    def user_interrupt(self) -> bool:
+        """Parada pedida por el usuario (Ctrl+C/SIGTERM), no por un cortacircuitos."""
+        return self._user_interrupt
+
+    @property
     def cancel_event(self) -> threading.Event:
         """Se activa en parada inmediata (lo consultan las descargas)."""
         return self._immediate
 
     # -- acciones
-    def request_stop(self, *, immediate: bool = False, reason: str | None = None) -> None:
+    def request_stop(
+        self,
+        *,
+        immediate: bool = False,
+        reason: str | None = None,
+        by_user: bool = False,
+    ) -> None:
         with self._cond:
             if reason and self._reason is None:
                 self._reason = reason
+            if by_user:
+                self._user_interrupt = True
             self._stop.set()
             if immediate:
                 self._immediate.set()
@@ -404,7 +422,7 @@ class QueueRunner:
             self._requeue_leftovers()
 
         self.summary.elapsed_s = round(self._monotonic() - started, 2)
-        self.summary.interrupted = self.controller.stop_requested
+        self.summary.interrupted = self.controller.user_interrupt
         self.summary.stopped_reason = self.controller.stop_reason
         self.observer.on_queue_state("stopped")
         return self.summary
@@ -442,6 +460,8 @@ class QueueRunner:
                     break
                 with self.gate.slot():
                     self.rate_limiter.wait()
+                    if self.controller.stop_requested:
+                        break
                     track = repo.claim_next(self._clock(), source_id=self.source_id)
                     if track is None:
                         break

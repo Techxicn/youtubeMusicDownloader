@@ -240,6 +240,11 @@ class DownloadService:
             taken=lambda candidate: self._is_taken(candidate, track),
         )
         warnings: list[str] = []
+        if audio.duration_mismatch_db:
+            warnings.append(
+                f"la duración de la BD no coincide ({track.duration_s} s frente a "
+                f"{audio.duration_s} s medidos); se guarda la medida real"
+            )
         if audio.format_fallback:
             warnings.append(
                 f"el formato preferido no estaba disponible; se usó {audio.audio_format}"

@@ -102,14 +102,16 @@ class _Signals:
                 "\nSegundo Ctrl+C: cancelando ya (las pistas en curso vuelven a pendiente)…",
                 file=sys.stderr,
             )
-            self.controller.request_stop(immediate=True, reason="cancelado con doble Ctrl+C")
+            self.controller.request_stop(
+                immediate=True, reason="cancelado con doble Ctrl+C", by_user=True
+            )
         else:
             print(
                 "\nParando: no se toman más pistas; termina la descarga en curso. "
                 "Pulsa Ctrl+C otra vez para cancelar de inmediato.",
                 file=sys.stderr,
             )
-            self.controller.request_stop(reason="interrumpido con Ctrl+C")
+            self.controller.request_stop(reason="interrumpido con Ctrl+C", by_user=True)
 
 
 def print_summary(summary: QueueSummary, *, already_done: int, pending: int) -> None:
@@ -204,7 +206,9 @@ def execute_queue(
     print_summary(summary, already_done=already, pending=pending)
     if summary.interrupted:
         return 130
-    return 1 if summary.errors else 0
+    if summary.errors or summary.stopped_reason:
+        return 1
+    return 0
 
 
 def config_with(

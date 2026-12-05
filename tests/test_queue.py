@@ -514,7 +514,10 @@ class TestCooldownAndBreaker:
     def test_is_rate_limit_error(self) -> None:
         assert is_rate_limit_error("HTTP Error 429: Too Many Requests")
         assert is_rate_limit_error("Sign in to confirm you're not a bot")
+        assert is_rate_limit_error("Sign in to confirm you’re not a bot")
         assert not is_rate_limit_error("Video unavailable")
+        # El muro por edad es permanente, no un límite: no debe enfriar la cola.
+        assert not is_rate_limit_error("Sign in to confirm your age")
 
     def test_circuit_breaker_stops_queue_without_burning_pending(
         self, queue_env: tuple[Path, Config]
@@ -536,6 +539,7 @@ class TestCooldownAndBreaker:
 
         assert summary.stopped_reason is not None
         assert "bloqueo temporal" in summary.stopped_reason
+        assert summary.interrupted is False  # no es una interrupción del usuario
         assert summary.done == 0
         assert summary.errors == 0
         assert summary.retries_scheduled == 3
@@ -613,7 +617,7 @@ class TestRecoveryAndControl:
         thread = threading.Thread(target=runner.run)
         thread.start()
         time.sleep(0.08)
-        controller.request_stop()
+        controller.request_stop(by_user=True)
         thread.join(timeout=10)
 
         summary = runner.summary
@@ -640,7 +644,7 @@ class TestRecoveryAndControl:
         deadline = time.monotonic() + 5
         while not service.processed and time.monotonic() < deadline:
             time.sleep(0.01)
-        controller.request_stop(immediate=True, reason="doble Ctrl+C")
+        controller.request_stop(immediate=True, reason="doble Ctrl+C", by_user=True)
         thread.join(timeout=10)
 
         track = status_of(db_path, "aaa11111111")

@@ -143,6 +143,7 @@ class AudioDownload:
     source: RawDownload
     remuxed: bool
     format_fallback: bool
+    duration_mismatch_db: bool = False
 
     @property
     def extension(self) -> str:
@@ -490,14 +491,26 @@ class Downloader:
                 f"el códec cambió al remuxear ({info.codec} en vez de {expected_codec}); "
                 "se descarta el archivo"
             )
-        if expected_duration_s:
-            measured = info.duration_s or raw.duration_s
+        duration_mismatch_db = False
+        measured = info.duration_s or raw.duration_s
+        if expected_duration_s or raw.duration_s:
             if measured is None:
                 raise PermanentDownloadError("no se pudo medir la duración del audio")
-            if abs(measured - expected_duration_s) > DURATION_TOLERANCE_S:
+            # Integridad: el archivo debe durar lo mismo que el stream pedido.
+            if raw.duration_s and abs(measured - raw.duration_s) > DURATION_TOLERANCE_S:
                 raise PermanentDownloadError(
-                    f"duración inesperada: {measured:.1f} s frente a {expected_duration_s} s "
-                    f"de la base de datos (tolerancia ±{DURATION_TOLERANCE_S:.0f} s)"
+                    f"descarga incompleta: {measured:.1f} s frente a {raw.duration_s:.1f} s "
+                    f"del stream (tolerancia ±{DURATION_TOLERANCE_S:.0f} s)"
+                )
+            # La duración de la BD es metadato del catálogo y puede no coincidir
+            # con un videoclip (OMV/UGC): se avisa y se guarda la medida real.
+            if expected_duration_s and abs(measured - expected_duration_s) > DURATION_TOLERANCE_S:
+                duration_mismatch_db = True
+                log.warning(
+                    "Duración de la BD desfasada para %s: %.1f s medidos frente a %d s",
+                    video_id,
+                    measured,
+                    expected_duration_s,
                 )
 
         duration = round(info.duration_s or raw.duration_s or 0)
@@ -520,6 +533,7 @@ class Downloader:
             source=raw,
             remuxed=remuxed,
             format_fallback=format_fallback,
+            duration_mismatch_db=duration_mismatch_db,
         )
 
 

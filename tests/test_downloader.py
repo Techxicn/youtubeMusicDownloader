@@ -335,7 +335,7 @@ class TestDownloader:
             probe=fake_probe_factory(duration=176 + DURATION_TOLERANCE_S + 1),
         )
 
-        with pytest.raises(PermanentDownloadError, match="duración inesperada"):
+        with pytest.raises(PermanentDownloadError, match="descarga incompleta"):
             downloader.download("GaEG7K2xs6o", expected_duration_s=176)
 
     def test_duration_within_tolerance_is_accepted(self, music_dir: Path) -> None:
@@ -347,6 +347,26 @@ class TestDownloader:
 
         result = downloader.download("GaEG7K2xs6o", expected_duration_s=176)
         assert result.duration_s == 179
+
+    def test_db_duration_mismatch_is_a_warning_not_an_error(self, music_dir: Path) -> None:
+        # Un videoclip puede durar distinto que la pista del álbum: se acepta y
+        # se marca para que el servicio avise y guarde la medida real.
+        downloader = self.make(
+            music_dir, FakeClient(duration=234.3), probe=fake_probe_factory(duration=234.3)
+        )
+
+        result = downloader.download("GaEG7K2xs6o", expected_duration_s=241)
+
+        assert result.duration_mismatch_db is True
+        assert result.duration_s == 234
+
+    def test_truncated_download_is_permanent(self, music_dir: Path) -> None:
+        downloader = self.make(
+            music_dir, FakeClient(duration=241.0), probe=fake_probe_factory(duration=120.0)
+        )
+
+        with pytest.raises(PermanentDownloadError, match="descarga incompleta"):
+            downloader.download("GaEG7K2xs6o", expected_duration_s=241)
 
     def test_codec_change_after_remux_is_permanent(self, music_dir: Path) -> None:
         downloader = self.make(music_dir, FakeClient(), probe=fake_probe_factory(codec="vorbis"))

@@ -142,3 +142,63 @@ def test_download_one_track_end_to_end(
 
     album_cover = outcome.path.parent / "cover.jpg"
     assert album_cover.exists()
+
+
+def test_download_short_album_through_the_queue(tmp_path: Path) -> None:
+    """Cola real: resuelve un álbum de 16 pistas y las descarga todas."""
+    from ytm_dl.core.persist import save_resolution
+    from ytm_dl.core.queue import QueueRunner
+    from ytm_dl.core.tagger import read_tags
+    from ytm_dl.db import connect, initialize_database
+
+    resolver = Resolver(
+        YTMusicClient(),
+        fallback=YTDLPFallback(),
+        config=Config(pause_min_s=0.2, pause_max_s=0.6),
+    )
+    result = resolver.resolve(parse_url(ALBUM_URL))
+    music_dir = tmp_path / "música"
+    db_file = tmp_path / "cola.db"
+    initialize_database(db_file)[0].close()
+
+    conn = connect(db_file)
+    try:
+        saved = save_resolution(conn, result)
+    finally:
+        conn.close()
+
+    config = Config(
+        music_dir=music_dir,
+        concurrency=2,
+        pause_min_s=0.2,
+        pause_max_s=0.4,
+        max_retries=2,
+    )
+    summary = QueueRunner(db_file, config, source_id=saved.source_id).run()
+
+    # Este álbum incluye 2 pistas con muro de edad: no son descargables sin sesión.
+    assert summary.done + summary.errors == len(result.tracks)
+    assert summary.done >= 12
+    assert summary.errors <= 2
+    assert summary.bytes_written > 10_000_000
+
+    files = sorted(music_dir.rglob("*.opus"))
+    assert len(files) == summary.done
+    assert not (music_dir / ".ytm-dl-tmp").exists()
+
+    tags, has_cover = read_tags(files[0])
+    assert tags["album"] == "HELLBOY"
+    assert tags["year"] == "2016"
+    assert has_cover is True
+
+    conn = connect(db_file)
+    try:
+        rows = conn.execute("SELECT COUNT(*) FROM tracks WHERE status = 'done'").fetchone()
+        assert rows[0] == summary.done
+        measured = conn.execute(
+            "SELECT COUNT(*) FROM tracks WHERE size_bytes IS NOT NULL "
+            "AND measured_duration_s IS NOT NULL"
+        ).fetchone()
+        assert measured[0] == summary.done
+    finally:
+        conn.close()

@@ -4,10 +4,11 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 3** — además de resolver enlaces (`ytm-dl resolve`), la CLI
-descarga **una** canción sin recodificar (`ytm-dl download`), con portada y
-etiquetas incrustadas y la base de datos actualizada. La cola, la concurrencia
-y la descarga de listas completas llegan en la fase 4; la GUI, en la 6.
+Estado actual: **fase 4** — la CLI resuelve enlaces, descarga canciones y **listas
+completas** (álbum, playlist, radio) con una cola persistente: concurrencia,
+reintentos con espera creciente, enfriamiento ante límites, reanudación tras una
+caída y parada ordenada. Todo sin recodificar, con portada y etiquetas. La GUI
+llega en la fase 6.
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
 soporte para playlists privadas.
@@ -125,9 +126,44 @@ ytm-dl download <url> --force        # vuelve a bajar aunque ya esté hecha
   álbum si aún no existe.
 * `ATV` se descarga tal cual; un `OMV` con `counterpart` baja el audio oficial
   de la contraparte; `OMV` suelto y `UGC` se bajan con aviso y nota en la BD.
-* Un enlace de álbum, playlist o radio devuelve **código 2** («eso es de la
-  Fase 4»). Códigos: `0` ok, `1` fallo de descarga/etiquetado, `2` uso.
+* Un enlace de álbum, playlist o radio descarga **la lista completa** por la
+  cola (ver abajo). En una canción suelta los códigos son `0` ok, `1` fallo de
+  descarga/etiquetado, `2` uso.
 * Detalles de la API, del remux y de los tiempos: [`docs/fase3_hallazgos.md`](docs/fase3_hallazgos.md).
+
+### `queue`
+
+```bash
+ytm-dl download "<playlist o álbum>" --concurrency 2   # descarga la lista
+ytm-dl download "<playlist>" --dry-run                 # cuántas faltan, espacio, destino
+ytm-dl queue run                                       # todas las pendientes de la BD
+ytm-dl queue status                                    # conteos, reintentos y errores
+ytm-dl queue retry --all-errors                        # reencolar errores
+ytm-dl queue retry <video_id>                          # una pista concreta
+ytm-dl queue verify                                    # done sin archivo → pendiente
+```
+
+* La cola es persistente: cada pista pasa por `pending → downloading → done |
+  error`. Un fallo **transitorio** (red, 5xx, 429) vuelve a `pending` con
+  `next_attempt_at` creciente; uno **permanente** (no disponible, región, edad)
+  va a `error` sin más intentos. Al agotar `max_retries`, error.
+* Cada trabajador tiene su propia conexión SQLite y reclama pistas con una
+  sentencia atómica: dos hilos nunca descargan la misma.
+* Un **limitador global** espacia los inicios de descarga (`pause_min_s` /
+  `pause_max_s`). Ante señales de límite (429, «sign in to confirm»…) toda la
+  cola se enfría 30→60→…→600 s y baja a un trabajador hasta encadenar 3
+  descargas buenas; tras 5 fallos transitorios seguidos la cola se detiene sin
+  consumir los reintentos de las pendientes.
+* **Ctrl+C** una vez: no se toman pistas nuevas y termina la que está en curso
+  (código 130). Dos veces: cancela y devuelve a `pending` lo que estaba en
+  vuelo. Si el proceso muere de golpe (`kill -9`), la siguiente ejecución
+  recupera esas pistas y limpia los temporales (`music_dir/.ytm-dl-tmp`).
+* Solo una instancia a la vez (`flock` en `~/.local/state/ytm-dl/queue.lock`).
+* Antes de empezar se comprueba el espacio libre (media real de la BD o 5,5 MB
+  por pista; `--ignore-space` lo omite) y se vigila durante la ejecución.
+* El resumen final lista descargadas, ya existentes, errores con motivo, tiempo,
+  descargas por minuto, bytes escritos y las pistas bajadas de **fuentes no
+  oficiales** (OMV sin contraparte / UGC) para revisarlas a mano.
 
 `-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
 con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.
@@ -179,8 +215,11 @@ ruff format --check       # formato
 
 Las pruebas unitarias usan `tmp_path`/`monkeypatch` para los directorios XDG,
 `tests/fixtures/*.json` (respuestas reales anonimizadas y recortadas) y binarios
-falsos para `ffmpeg`: no tocan el HOME real ni necesitan internet. Las de
-`@pytest.mark.network` cubren un enlace de cada tipo y solo corren a petición.
+falsos para `ffmpeg`: no tocan el HOME real ni necesitan internet. Las de la cola
+añaden un cliente de descarga simulado con latencia y fallos programables, reloj
+falso y un caso de estrés de 500 pistas con 3 hilos. Las de
+`@pytest.mark.network` cubren un enlace de cada tipo y una **descarga completa de
+un álbum por la cola**; solo corren a petición.
 
 ## Estructura
 
@@ -191,11 +230,12 @@ src/ytm_dl/
 ├── models.py          # Track, Source, SourceTrack y enumeraciones
 ├── db/                # conexión, esquema/migraciones y repositorios
 ├── core/              # urls, resolver, clients, persist, downloader, paths,
-│                      # cover, tagger, download (servicio)
-├── cli/               # argparse: config, db, doctor, resolve, download
+│                      # cover, tagger, download (servicio), queue, space, locks
+├── cli/               # argparse: config, db, doctor, resolve, download, queue
 └── gui/               # fase 6 (PySide6), vacío por ahora
 docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
 docs/fase3_hallazgos.md # formatos, remux, etiquetas y tiempos reales (fase 3)
+docs/fase4_hallazgos.md # cola: tiempos, límites, interrupciones y recuperación
 tests/fixtures/         # respuestas reales anonimizadas
 ```
 
