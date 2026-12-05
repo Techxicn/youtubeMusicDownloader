@@ -395,6 +395,20 @@ class TrackRepository:
             ).fetchone()
         return int(row[0]) if row is not None else 0
 
+    def count_done(self, *, source_id: int | None = None) -> int:
+        """Pistas `done`, opcionalmente de una fuente."""
+        if source_id is None:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM tracks WHERE status = ?", (TrackStatus.DONE.value,)
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM tracks AS t WHERE t.status = ? AND t.video_id IN "
+                "(SELECT video_id FROM source_tracks WHERE source_id = ?)",
+                (TrackStatus.DONE.value, source_id),
+            ).fetchone()
+        return int(row[0]) if row is not None else 0
+
     def waiting_retry(self, now: datetime, limit: int = 20) -> list[Track]:
         """Pistas pendientes con reintento programado en el futuro."""
         rows = self._conn.execute(

@@ -29,8 +29,16 @@ def estimate_required(
     return int(tracks * estimate_track_bytes(conn, fallback=fallback) * SAFETY_FACTOR)
 
 
+def existing_ancestor(path: Path) -> Path:
+    """Primer directorio existente hacia arriba (para directorios aún no creados)."""
+    current = Path(path)
+    while not current.exists() and current != current.parent:
+        current = current.parent
+    return current
+
+
 def free_bytes(path: Path, *, disk_usage: Callable[[Path], object] = shutil.disk_usage) -> int:
-    return int(disk_usage(Path(path)).free)  # type: ignore[attr-defined]
+    return int(disk_usage(existing_ancestor(path)).free)  # type: ignore[attr-defined]
 
 
 def has_room(
@@ -72,6 +80,7 @@ __all__ = [
     "SpaceGuard",
     "estimate_required",
     "estimate_track_bytes",
+    "existing_ancestor",
     "free_bytes",
     "has_room",
 ]

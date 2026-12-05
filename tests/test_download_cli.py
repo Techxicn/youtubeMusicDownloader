@@ -190,15 +190,64 @@ class TestTracksFromDatabase:
         assert "no es ni una URL" in capsys.readouterr().err
 
 
-class TestUnsupportedSources:
-    @pytest.mark.parametrize("url", [ALBUM_URL, PLAYLIST_URL])
-    def test_lists_are_rejected_with_a_phase_four_message(
-        self, sandbox: Path, url: str, capsys: pytest.CaptureFixture[str]
+class TestLists:
+    """Desde la fase 4, álbum/playlist/radio van a la cola de esa fuente."""
+
+    @pytest.fixture
+    def queue_spy(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+        calls: list[dict[str, Any]] = []
+
+        def fake_execute(conn: Any, config: Any, **kwargs: Any) -> int:
+            calls.append({"config": config, **kwargs})
+            return 0
+
+        monkeypatch.setattr(download_cmd, "execute_queue", fake_execute)
+        return calls
+
+    def test_playlist_goes_to_the_queue(
+        self,
+        sandbox: Path,
+        patched: dict[str, Any],
+        queue_spy: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        assert main(["download", url]) == 2
-        err = capsys.readouterr().err
-        assert "solo se descarga una canción" in err
-        assert "Fase 4" in err
+        patched["install_resolver"](
+            FakeApi(playlist=load_fixture("playlist.json"), album=load_fixture("album.json"))
+        )
+
+        assert main(["download", PLAYLIST_URL]) == 0
+
+        assert queue_spy and queue_spy[0]["source_id"] >= 1
+        assert "Playlist de prueba" in capsys.readouterr().err
+
+    def test_album_goes_to_the_queue(
+        self, sandbox: Path, patched: dict[str, Any], queue_spy: list
+    ) -> None:
+        patched["install_resolver"](
+            FakeApi(playlist=load_fixture("album_playlist.json"), album=load_fixture("album.json"))
+        )
+
+        assert main(["download", ALBUM_URL]) == 0
+        assert queue_spy and queue_spy[0]["source_id"] >= 1
+
+    def test_dry_run_does_not_run_the_queue(
+        self,
+        sandbox: Path,
+        patched: dict[str, Any],
+        queue_spy: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        patched["install_resolver"](
+            FakeApi(playlist=load_fixture("playlist.json"), album=load_fixture("album.json"))
+        )
+
+        assert main(["download", PLAYLIST_URL, "--dry-run"]) == 0
+
+        out = capsys.readouterr().out
+        assert "Simulación (--dry-run)" in out
+        assert "por descargar: 40" in out
+        assert "espacio:" in out
+        assert queue_spy == []
 
     def test_other_domain_exits_two(
         self, sandbox: Path, capsys: pytest.CaptureFixture[str]

@@ -16,6 +16,12 @@ from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
 from ytm_dl.cli.db_cmd import cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
 from ytm_dl.cli.download_cmd import cmd_download
+from ytm_dl.cli.queue_cmd import (
+    cmd_queue_retry,
+    cmd_queue_run,
+    cmd_queue_status,
+    cmd_queue_verify,
+)
 from ytm_dl.cli.resolve_cmd import DEFAULT_RADIO_LIMIT, cmd_resolve, positive_int
 from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
@@ -153,9 +159,76 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="muestra formato, fuente, ruta y etiquetas sin descargar",
     )
+    download_parser.add_argument(
+        "--limit",
+        type=positive_int,
+        default=DEFAULT_RADIO_LIMIT,
+        metavar="N",
+        help=f"máximo de pistas al resolver radios (por defecto {DEFAULT_RADIO_LIMIT})",
+    )
+    download_parser.add_argument(
+        "--concurrency",
+        type=_concurrency,
+        default=None,
+        metavar="N",
+        help="descargas simultáneas para listas (1–3)",
+    )
+    download_parser.add_argument(
+        "--ignore-space",
+        action="store_true",
+        help="no comprobar el espacio libre antes de la cola",
+    )
     download_parser.set_defaults(func=cmd_download)
 
+    queue_parser = subparsers.add_parser("queue", help="gestiona la cola de descargas")
+    queue_actions = queue_parser.add_subparsers(dest="queue_action", metavar="ACCIÓN")
+    queue_actions.required = True
+
+    run_parser = queue_actions.add_parser(
+        "run", parents=[verbosity], help="procesa todas las pistas pendientes"
+    )
+    run_parser.add_argument(
+        "--concurrency",
+        type=_concurrency,
+        default=None,
+        metavar="N",
+        help="descargas simultáneas (1–3)",
+    )
+    run_parser.add_argument(
+        "--ignore-space", action="store_true", help="no comprobar el espacio libre"
+    )
+    run_parser.set_defaults(func=cmd_queue_run)
+
+    status_parser = queue_actions.add_parser(
+        "status", parents=[verbosity], help="muestra el estado de la cola"
+    )
+    status_parser.set_defaults(func=cmd_queue_status)
+
+    retry_parser = queue_actions.add_parser(
+        "retry", parents=[verbosity], help="devuelve pistas en error a pendiente"
+    )
+    retry_parser.add_argument("video_ids", nargs="*", metavar="VIDEO_ID")
+    retry_parser.add_argument(
+        "--all-errors", action="store_true", help="todas las pistas en estado error"
+    )
+    retry_parser.set_defaults(func=cmd_queue_retry)
+
+    verify_parser = queue_actions.add_parser(
+        "verify", parents=[verbosity], help="comprueba que cada pista done tenga su archivo"
+    )
+    verify_parser.set_defaults(func=cmd_queue_verify)
+
     return parser
+
+
+def _concurrency(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"«{value}» no es un número entero") from exc
+    if not 1 <= number <= 3:
+        raise argparse.ArgumentTypeError("la concurrencia debe estar entre 1 y 3")
+    return number
 
 
 def _print_report(checks: Sequence[CheckResult]) -> int:

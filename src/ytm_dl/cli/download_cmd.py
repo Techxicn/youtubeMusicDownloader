@@ -1,4 +1,4 @@
-"""Comando `ytm-dl download`: una canción, de la URL al archivo etiquetado."""
+"""Comando `ytm-dl download`: una canción o una lista completa (álbum/playlist/radio)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,12 @@ import sys
 from pathlib import Path
 from typing import Final
 
+from ytm_dl.cli.queue_cmd import (
+    config_with,
+    execute_queue,
+    format_bytes,
+    format_size,
+)
 from ytm_dl.cli.resolve_cmd import build_resolver
 from ytm_dl.config import Config, ConfigError, db_path, load_config
 from ytm_dl.core.download import DownloadOutcome, DownloadService
@@ -19,12 +25,14 @@ from ytm_dl.core.errors import (
     TaggerError,
     UnsupportedUrlError,
 )
-from ytm_dl.core.persist import save_resolution
+from ytm_dl.core.persist import SaveSummary, save_resolution
+from ytm_dl.core.resolver import ResolveResult
+from ytm_dl.core.space import estimate_required, free_bytes
 from ytm_dl.core.urls import parse_url
 from ytm_dl.db import initialize_database
 from ytm_dl.db.repositories import TrackRepository
 from ytm_dl.logging_setup import get_logger
-from ytm_dl.models import SourceType, Track
+from ytm_dl.models import SourceType
 
 log = get_logger("cli.download")
 
@@ -37,15 +45,7 @@ def _looks_like_url(value: str) -> bool:
     )
 
 
-def format_size(size: int | None) -> str:
-    if not size:
-        return "—"
-    if size >= 1024 * 1024:
-        return f"{size / (1024 * 1024):.1f} MiB"
-    return f"{size / 1024:.0f} KiB"
-
-
-def format_duration(seconds: int | None) -> str:
+def format_duration_s(seconds: int | None) -> str:
     if not seconds:
         return "—"
     minutes, rest = divmod(int(seconds), 60)
@@ -53,7 +53,7 @@ def format_duration(seconds: int | None) -> str:
 
 
 def render_outcome(outcome: DownloadOutcome) -> list[str]:
-    """Líneas de salida de una descarga."""
+    """Líneas de salida de una descarga suelta."""
     if outcome.skipped:
         return [
             f"= Ya descargada: {outcome.path}",
@@ -70,7 +70,7 @@ def render_outcome(outcome: DownloadOutcome) -> list[str]:
         lines.append(f"✔ Descargada: {outcome.path}")
         lines.append(
             f"  audio:   {outcome.audio_format} ({outcome.container}, "
-            f"{outcome.bitrate_kbps or 0:.1f} kbps) · {format_duration(outcome.duration_s)}"
+            f"{outcome.bitrate_kbps or 0:.1f} kbps) · {format_duration_s(outcome.duration_s)}"
             f" · {format_size(outcome.size_bytes)}"
         )
         lines.append(
@@ -101,67 +101,114 @@ def build_service(conn: sqlite3.Connection, config: Config) -> DownloadService:
     return DownloadService(conn, config)
 
 
-def _resolve_and_save(url: str, conn: sqlite3.Connection, config: Config) -> Track | None:
-    parsed = parse_url(url)
-    if parsed.type is not SourceType.TRACK:
-        print(
-            f"error: «{url}» es un enlace de tipo {parsed.type.value}; en esta fase solo "
-            "se descarga una canción. Álbumes, playlists y radios llegan en la Fase 4.",
-            file=sys.stderr,
-        )
-        return None
-
-    resolver = build_resolver(config, limit=1, enrich=True)
+def _resolve_and_save(
+    target: str, conn: sqlite3.Connection, config: Config, *, limit: int
+) -> tuple[SourceType, ResolveResult, SaveSummary]:
+    parsed = parse_url(target)
+    resolver = build_resolver(config, limit=limit, enrich=True)
     result = resolver.resolve(parsed)
     if not result.tracks:
-        raise ResolveError("la canción no devolvió metadatos")
-    save_resolution(conn, result)
-    return result.tracks[0]
+        raise ResolveError("la fuente no devolvió pistas")
+    saved = save_resolution(conn, result)
+    return parsed.type, result, saved
 
 
-def _config_with_dest(config: Config, dest: str | None) -> Config:
-    if dest is None:
-        return config
-    return Config(
-        music_dir=Path(dest).expanduser(),
-        filename_template=config.filename_template,
-        concurrency=config.concurrency,
-        pause_min_s=config.pause_min_s,
-        pause_max_s=config.pause_max_s,
-        audio_format=config.audio_format,
-        max_retries=config.max_retries,
-    )
+def _render_list_plan(
+    conn: sqlite3.Connection,
+    result: ResolveResult,
+    saved: SaveSummary,
+    parsed_type: SourceType,
+    config: Config,
+    dest: Path | None,
+) -> list[str]:
+    repo = TrackRepository(conn)
+    pending = repo.pending_count(source_id=saved.source_id)
+    already = repo.count_done(source_id=saved.source_id)
+    needed = estimate_required(conn, pending)
+    target_dir = Path(dest or config.music_dir)
+    free = free_bytes(target_dir)
+    return [
+        "Simulación (--dry-run): no se descarga nada",
+        f"  fuente:    {result.title or '(sin título)'} [{parsed_type.value}]",
+        f"  resueltas: {len(result.tracks)} pistas (omitidas: {len(result.skipped)})",
+        f"  ya hechas: {already} · por descargar: {pending}",
+        f"  destino:   {target_dir}" + ("" if target_dir.exists() else " (se creará)"),
+        f"  espacio:   ~{format_bytes(needed)} necesarios · {format_bytes(free)} libres",
+        f"  formato:   {config.audio_format} · concurrencia {config.concurrency}",
+    ]
 
 
 def cmd_download(args: argparse.Namespace) -> int:
-    """Descarga una pista y devuelve el código de salida de la CLI."""
+    """Descarga una canción o ejecuta la cola de una lista."""
     try:
-        config = load_config().config
+        base = load_config().config
+        config = config_with(base, concurrency=args.concurrency, dest=args.dest)
     except ConfigError as exc:
         print(f"error: {exc}", file=sys.stderr)
-        return 1
-
-    try:
-        config = _config_with_dest(config, args.dest)
-    except ConfigError as exc:
-        print(f"error: --dest: {exc}", file=sys.stderr)
-        return 2
+        return 2 if ("concurrency" in str(exc) or "music_dir" in str(exc)) else 1
 
     conn, _before, _after = initialize_database(db_path())
     try:
-        track: Track | None
         if _looks_like_url(args.target):
             try:
-                track = _resolve_and_save(args.target, conn, config)
+                parsed = parse_url(args.target)
             except UnsupportedUrlError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 2
+
+            if parsed.type is SourceType.TRACK:
+                parsed_type, result, _saved = _resolve_and_save(args.target, conn, config, limit=1)
+                service = build_service(conn, config)
+                try:
+                    outcome = service.download_one(
+                        result.tracks[0].video_id,
+                        audio_format=args.format,
+                        force=args.force,
+                        dry_run=args.dry_run,
+                    )
+                except DownloadError as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 1
+                except TaggerError as exc:
+                    print(f"error de etiquetado: {exc}", file=sys.stderr)
+                    return 1
+                except OSError as exc:
+                    print(f"error de archivos: {exc}", file=sys.stderr)
+                    return 1
+                for line in render_outcome(outcome):
+                    print(line)
+                return 0
+
+            try:
+                parsed_type, result, saved = _resolve_and_save(
+                    args.target, conn, config, limit=args.limit
+                )
             except (NetworkError, ResolveError) as exc:
                 print(f"error al resolver: {exc}", file=sys.stderr)
                 return 1
-            if track is None:
-                return 2
-        elif VIDEO_ID_RE.match(args.target):
+
+            if args.dry_run:
+                for line in _render_list_plan(
+                    conn, result, saved, parsed_type, config, Path(args.dest) if args.dest else None
+                ):
+                    print(line)
+                return 0
+
+            print(
+                f"Fuente: {result.title or '(sin título)'} [{parsed_type.value}] · "
+                f"{len(result.tracks)} pistas",
+                file=sys.stderr,
+            )
+            return execute_queue(
+                conn,
+                config,
+                source_id=saved.source_id,
+                audio_format=args.format,
+                dest=Path(args.dest).expanduser() if args.dest else None,
+                ignore_space=args.ignore_space,
+            )
+
+        if VIDEO_ID_RE.match(args.target):
             track = TrackRepository(conn).get(args.target)
             if track is None:
                 print(
@@ -170,35 +217,33 @@ def cmd_download(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return 2
-        else:
-            print(
-                f"error: «{args.target}» no es ni una URL de YouTube Music "
-                "ni un video_id de 11 caracteres",
-                file=sys.stderr,
-            )
-            return 2
+            service = build_service(conn, config)
+            try:
+                outcome = service.download_one(
+                    track.video_id,
+                    audio_format=args.format,
+                    force=args.force,
+                    dry_run=args.dry_run,
+                )
+            except DownloadError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            except TaggerError as exc:
+                print(f"error de etiquetado: {exc}", file=sys.stderr)
+                return 1
+            except OSError as exc:
+                print(f"error de archivos: {exc}", file=sys.stderr)
+                return 1
+            for line in render_outcome(outcome):
+                print(line)
+            return 0
 
-        service = build_service(conn, config)
-        try:
-            outcome = service.download_one(
-                track.video_id,
-                audio_format=args.format,
-                force=args.force,
-                dry_run=args.dry_run,
-            )
-        except DownloadError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 1
-        except TaggerError as exc:
-            print(f"error de etiquetado: {exc}", file=sys.stderr)
-            return 1
-        except OSError as exc:
-            print(f"error de archivos: {exc}", file=sys.stderr)
-            return 1
-
-        for line in render_outcome(outcome):
-            print(line)
-        return 0
+        print(
+            f"error: «{args.target}» no es ni una URL de YouTube Music "
+            "ni un video_id de 11 caracteres",
+            file=sys.stderr,
+        )
+        return 2
     finally:
         conn.close()
 
@@ -207,7 +252,5 @@ __all__ = [
     "VIDEO_ID_RE",
     "build_service",
     "cmd_download",
-    "format_duration",
-    "format_size",
     "render_outcome",
 ]
