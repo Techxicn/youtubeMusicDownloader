@@ -93,6 +93,16 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
     Migration(
         version=1, description="esquema inicial: tracks, sources, source_tracks", statements=_V1
     ),
+    Migration(
+        version=2,
+        description="metadatos de álbum y tipo de vídeo en tracks (fase 2)",
+        statements=(
+            "ALTER TABLE tracks ADD COLUMN album_artist TEXT",
+            "ALTER TABLE tracks ADD COLUMN album_id TEXT",
+            "ALTER TABLE tracks ADD COLUMN video_type TEXT",
+            "CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks (album_id)",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)

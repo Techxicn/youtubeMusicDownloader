@@ -42,6 +42,7 @@ class TestSchema:
         assert {
             "idx_tracks_status",
             "idx_tracks_artist_album",
+            "idx_tracks_album_id",
             "idx_sources_type",
             "idx_sources_subscribed",
             "idx_source_tracks_video",
@@ -135,6 +136,92 @@ class TestMigrations:
             conn.close()
 
 
+class TestMigrationV2:
+    """La migración 2 añade columnas sin perder los datos de una base v1."""
+
+    def test_schema_version_is_two(self) -> None:
+        assert SCHEMA_VERSION == 2
+
+    def test_v1_database_is_upgraded_without_losing_rows(self, tmp_path: Path) -> None:
+        path = tmp_path / "v1.db"
+        conn = connect(path)
+        try:
+            apply_migrations(conn, MIGRATIONS[:1])
+            assert current_version(conn) == 1
+            conn.execute(
+                "INSERT INTO tracks (video_id, title, artist, year) VALUES (?, ?, ?, ?)",
+                ("vieja", "Canción antigua", "Artista", 1999),
+            )
+
+            applied = apply_migrations(conn)
+
+            assert [migration.version for migration in applied] == [2]
+            assert current_version(conn) == SCHEMA_VERSION
+
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
+            assert {"album_artist", "album_id", "video_type"} <= columns
+
+            row = conn.execute("SELECT * FROM tracks WHERE video_id = 'vieja'").fetchone()
+            assert row["title"] == "Canción antigua"
+            assert row["artist"] == "Artista"
+            assert row["year"] == 1999
+            assert row["album_artist"] is None
+            assert row["album_id"] is None
+            assert row["video_type"] is None
+
+            indexes = {
+                row[0]
+                for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
+            }
+            assert "idx_tracks_album_id" in indexes
+        finally:
+            conn.close()
+
+    def test_new_columns_roundtrip_through_the_repository(
+        self, memory_db: sqlite3.Connection
+    ) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(
+            Track(
+                video_id="abc12345678",
+                title="Título",
+                album="Álbum",
+                album_artist="Artista del álbum",
+                album_id="MPREb_XJuqoI2ouSf",
+                video_type="OMV",
+            )
+        )
+
+        stored = repo.get("abc12345678")
+        assert stored is not None
+        assert stored.album_artist == "Artista del álbum"
+        assert stored.album_id == "MPREb_XJuqoI2ouSf"
+        assert stored.video_type == "OMV"
+
+    def test_upsert_updates_the_new_metadata_columns(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="v1", title="T"))
+        repo.upsert_metadata(
+            Track(
+                video_id="v1",
+                title="T",
+                album="Nuevo álbum",
+                album_artist="Otro",
+                album_id="MPREb_otro",
+                video_type="ATV",
+            )
+        )
+
+        stored = repo.get("v1")
+        assert stored is not None
+        assert (stored.album, stored.album_artist, stored.album_id) == (
+            "Nuevo álbum",
+            "Otro",
+            "MPREb_otro",
+        )
+        assert stored.video_type == "ATV"
+
+
 class TestConstraints:
     def test_foreign_keys_are_enforced(self, memory_db: sqlite3.Connection) -> None:
         with pytest.raises(sqlite3.IntegrityError):
@@ -191,10 +278,13 @@ class TestTrackRepository:
         assert stored.title == track.title
         assert stored.artist == track.artist
         assert stored.album == track.album
+        assert stored.album_artist == track.album_artist
+        assert stored.album_id == track.album_id
         assert stored.year == track.year
         assert stored.duration_s == track.duration_s
         assert stored.track_number == track.track_number
         assert stored.cover_url == track.cover_url
+        assert stored.video_type == track.video_type
         assert stored.status is TrackStatus.PENDING
         assert stored.attempts == 0
         assert stored.created_at == track.created_at

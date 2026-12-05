@@ -56,8 +56,11 @@ def track() -> Track:
         title="Never Gonna Give You Up",
         artist="Rick Astley",
         album="Whenever You Need Somebody",
+        album_artist="Rick Astley",
+        album_id="MPREb_prueba123",
         year=1987,
         duration_s=213,
         track_number=1,
         cover_url="https://example.invalid/cover.jpg",
+        video_type="ATV",
     )

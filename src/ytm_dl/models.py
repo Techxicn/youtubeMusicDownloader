@@ -61,10 +61,13 @@ class Track:
     title: str
     artist: str | None = None
     album: str | None = None
+    album_artist: str | None = None
+    album_id: str | None = None
     year: int | None = None
     duration_s: int | None = None
     track_number: int | None = None
     cover_url: str | None = None
+    video_type: str | None = None
     status: TrackStatus = TrackStatus.PENDING
     file_path: str | None = None
     error_msg: str | None = None

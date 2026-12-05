@@ -10,6 +10,7 @@ import pytest
 from ytm_dl import __version__
 from ytm_dl.cli.main import main
 from ytm_dl.config import config_path, db_path, load_config
+from ytm_dl.db import SCHEMA_VERSION
 
 EXPECTED_TABLES = {"tracks", "sources", "source_tracks"}
 
@@ -116,8 +117,8 @@ class TestDbInit:
 
         assert path == db_path()
         assert path.exists()
-        assert "Esquema migrado de v0 a v1" in first
-        assert user_version(path) == 1
+        assert f"Esquema migrado de v0 a v{SCHEMA_VERSION}" in first
+        assert user_version(path) == SCHEMA_VERSION
 
         conn = sqlite3.connect(path)
         try:
@@ -134,7 +135,7 @@ class TestDbInit:
 
         assert main(["db", "init"]) == 0
         second = capsys.readouterr().out
-        assert "Esquema ya al día (v1)" in second
+        assert f"Esquema ya al día (v{SCHEMA_VERSION})" in second
 
         conn = sqlite3.connect(path)
         try:
@@ -152,7 +153,7 @@ class TestDbInit:
 
         log_file = sandbox / "state" / "ytm-dl" / "logs" / "ytm-dl.log"
         content = log_file.read_text(encoding="utf-8")
-        assert "Esquema migrado de v0 a v1" in content
+        assert f"Esquema migrado de v0 a v{SCHEMA_VERSION}" in content
         assert "DEBUG" in content
 
 
