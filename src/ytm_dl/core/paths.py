@@ -117,10 +117,15 @@ def render_relative(track: Track, template: str) -> PurePosixPath:
     return PurePosixPath(*segments)
 
 
-def build_path(track: Track, config: Config, *, music_dir: Path | None = None) -> Path:
-    """Ruta absoluta final (sin resolver colisiones)."""
+def build_path(
+    track: Track, config: Config, *, music_dir: Path | None = None, extension: str = ".opus"
+) -> Path:
+    """Ruta absoluta final (sin resolver colisiones), con su extensión de audio."""
     base = Path(music_dir) if music_dir is not None else config.music_dir
-    return base / Path(render_relative(track, config.filename_template))
+    relative = render_relative(track, config.filename_template)
+    if extension:
+        relative = relative.parent / f"{relative.name}{extension}"
+    return base / Path(relative)
 
 
 def with_suffix_before_extension(path: Path, suffix: str) -> Path:

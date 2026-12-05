@@ -41,6 +41,12 @@ FEDORA_PYTHON_HINT: Final = (
 )
 PACKAGES_HINT: Final = 'Reinstala las dependencias con: python -m pip install -e ".[dev]"'
 DB_HINT: Final = "Ejecuta: ytm-dl db init"
+JS_RUNTIME_HINT: Final = (
+    "yt-dlp 2026 necesita un runtime de JavaScript (EJS) para extraer todos los formatos:\n"
+    "  sudo dnf install deno        # Fedora 39+, runtime por defecto de yt-dlp\n"
+    "  sudo dnf install nodejs      # alternativa que ytm-dl también habilita"
+)
+JS_RUNTIMES: Final = ("deno", "node")
 
 RunFn = Callable[..., "subprocess.CompletedProcess[str]"]
 
@@ -144,6 +150,29 @@ def _check_libopus(ffmpeg_path: str | None, run: RunFn) -> CheckResult:
     return CheckResult(name, False, "ffmpeg no incluye el encoder libopus", FEDORA_LIBOPUS_HINT)
 
 
+def _check_js_runtime(*, which: Callable[[str], str | None], run: RunFn) -> CheckResult:
+    """yt-dlp 2026 usa EJS: sin deno o node faltan formatos."""
+    name = "runtime JavaScript (yt-dlp)"
+    found: list[str] = []
+    for runtime in JS_RUNTIMES:
+        path = which(runtime)
+        if path is None:
+            continue
+        try:
+            output = _run_capture(path, ["--version"], run)
+        except (OSError, subprocess.SubprocessError) as exc:
+            found.append(f"{runtime}: {exc}")
+            continue
+        version = output.strip().splitlines()[0] if output.strip() else "versión desconocida"
+        prefix = f"{runtime} "
+        if version.lower().startswith(prefix):
+            version = version[len(prefix) :]
+        return CheckResult(name, True, f"{runtime} {version} ({path})")
+    if found:
+        return CheckResult(name, False, "; ".join(found), JS_RUNTIME_HINT)
+    return CheckResult(name, False, "no se encontró deno ni node en PATH", JS_RUNTIME_HINT)
+
+
 def _check_packages(
     package_version: Callable[[str], str],
 ) -> list[CheckResult]:
@@ -232,6 +261,7 @@ def collect_checks(
     )
     checks.append(ffprobe_result)
     checks.append(_check_libopus(ffmpeg_path, runner))
+    checks.append(_check_js_runtime(which=which, run=runner))
 
     checks.extend(_check_packages(package_version))
     checks.append(_check_music_dir(config.music_dir))

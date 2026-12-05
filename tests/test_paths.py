@@ -44,7 +44,7 @@ class TestRendering:
         assert relative == Path(
             "Rick Astley/Whenever You Need Somebody (1987)/01 - Never Gonna Give You Up"
         )
-        assert build_path(make_track(), config) == music_dir / relative
+        assert build_path(make_track(), config) == music_dir / f"{relative}.opus"
 
     def test_album_artist_wins_over_artist(self) -> None:
         track = make_track(artist="Rick Astley feat. Otro", album_artist="Rick Astley")

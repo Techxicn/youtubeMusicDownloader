@@ -53,6 +53,14 @@ echo "ffmpeg: error de biblioteca compartida" >&2
 exit 127
 """
 
+DENO_OK = """#!/bin/sh
+echo "deno 2.5.0 (stable, release, x86_64-unknown-linux-gnu)"
+"""
+
+NODE_OK = """#!/bin/sh
+echo "v24.12.0"
+"""
+
 
 @pytest.fixture
 def fake_bin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
@@ -112,6 +120,7 @@ class TestFfmpegChecks:
     ) -> None:
         fake_bin("ffmpeg", FFMPEG_OK)
         fake_bin("ffprobe", FFPROBE_OK)
+        fake_bin("deno", DENO_OK)
         database = tmp_path / "data" / "ytm-dl" / "ytm-dl.db"
         initialize_database(database)[0].close()
 
@@ -180,6 +189,45 @@ class TestFfmpegChecks:
 
         assert checks["ffmpeg"].ok is False
         assert "código 127" in checks["ffmpeg"].detail
+
+
+class TestJsRuntime:
+    def test_deno_is_preferred(self, fake_bin: Callable[[str, str], Path], music_dir: Path) -> None:
+        fake_bin("deno", DENO_OK)
+        fake_bin("node", NODE_OK)
+
+        checks = by_name(
+            collect_checks(config=Config(music_dir=music_dir), package_version=fake_package_version)
+        )
+
+        runtime = checks["runtime JavaScript (yt-dlp)"]
+        assert runtime.ok is True
+        assert runtime.detail.startswith("deno 2.5.0")
+
+    def test_node_is_accepted_as_alternative(
+        self, fake_bin: Callable[[str, str], Path], music_dir: Path
+    ) -> None:
+        fake_bin("node", NODE_OK)
+
+        checks = by_name(
+            collect_checks(config=Config(music_dir=music_dir), package_version=fake_package_version)
+        )
+
+        runtime = checks["runtime JavaScript (yt-dlp)"]
+        assert runtime.ok is True
+        assert runtime.detail.startswith("node v24.12.0")
+
+    def test_missing_runtime_fails_with_fedora_hint(
+        self, fake_bin: Callable[[str, str], Path], music_dir: Path
+    ) -> None:
+        checks = by_name(
+            collect_checks(config=Config(music_dir=music_dir), package_version=fake_package_version)
+        )
+
+        runtime = checks["runtime JavaScript (yt-dlp)"]
+        assert runtime.ok is False
+        assert "no se encontró deno ni node" in runtime.detail
+        assert "sudo dnf install deno" in (runtime.hint or "")
 
 
 class TestOtherChecks:
@@ -313,6 +361,7 @@ class TestDoctorCommand:
     ) -> None:
         fake_bin("ffmpeg", FFMPEG_OK)
         fake_bin("ffprobe", FFPROBE_OK)
+        fake_bin("deno", DENO_OK)
         database = db_path()
         initialize_database(database)[0].close()
 

@@ -162,6 +162,14 @@ class TrackRepository:
         ).fetchone()
         return _row_to_track(row) if row is not None else None
 
+    def get_by_file_path(self, file_path: str) -> Track | None:
+        """Pista cuyo `file_path` es exactamente ese, o `None`."""
+        row = self._conn.execute(
+            f"SELECT {', '.join(_TRACK_COLUMNS)} FROM tracks WHERE file_path = ?",
+            (file_path,),
+        ).fetchone()
+        return _row_to_track(row) if row is not None else None
+
     def list_by_status(self, status: TrackStatus) -> list[Track]:
         """Pistas en un estado concreto, de la más antigua a la más reciente."""
         rows = self._conn.execute(
@@ -179,6 +187,8 @@ class TrackRepository:
         file_path: str | _Unset | None = UNSET,
         error_msg: str | _Unset | None = UNSET,
         attempts: int | _Unset = UNSET,
+        downloaded_video_id: str | _Unset | None = UNSET,
+        source_note: str | _Unset | None = UNSET,
         when: Any = UNSET,
     ) -> None:
         """Actualiza el estado; los argumentos no indicados se dejan como están."""
@@ -194,6 +204,12 @@ class TrackRepository:
         if not isinstance(attempts, _Unset):
             assignments.append("attempts = ?")
             params.append(int(attempts))
+        if not isinstance(downloaded_video_id, _Unset):
+            assignments.append("downloaded_video_id = ?")
+            params.append(downloaded_video_id)
+        if not isinstance(source_note, _Unset):
+            assignments.append("source_note = ?")
+            params.append(source_note)
 
         moment = utcnow() if isinstance(when, _Unset) else when
         assignments.append("updated_at = ?")

@@ -15,6 +15,7 @@ from ytm_dl import __version__
 from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
 from ytm_dl.cli.db_cmd import cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
+from ytm_dl.cli.download_cmd import cmd_download
 from ytm_dl.cli.resolve_cmd import DEFAULT_RADIO_LIMIT, cmd_resolve, positive_int
 from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
@@ -130,6 +131,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-enrich", action="store_true", help="omite las consultas adicionales de año/álbum"
     )
     resolve_parser.set_defaults(func=cmd_resolve)
+
+    download_parser = subparsers.add_parser(
+        "download", parents=[verbosity], help="descarga y etiqueta una sola canción"
+    )
+    download_parser.add_argument("target", help="URL de una canción o video_id ya conocido")
+    download_parser.add_argument(
+        "--format",
+        choices=("opus", "m4a"),
+        default=None,
+        help="formato preferido (por defecto, el de config.toml)",
+    )
+    download_parser.add_argument(
+        "--dest", metavar="DIR", default=None, help="directorio de música alternativo"
+    )
+    download_parser.add_argument(
+        "--force", action="store_true", help="vuelve a descargar aunque ya esté hecha"
+    )
+    download_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="muestra formato, fuente, ruta y etiquetas sin descargar",
+    )
+    download_parser.set_defaults(func=cmd_download)
 
     return parser
 

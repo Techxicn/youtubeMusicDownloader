@@ -1,0 +1,290 @@
+"""Orquestación de la descarga de una pista: BD → audio → portada → etiquetas → destino.
+
+Este es el bloque que la cola de la fase 4 reutilizará: recibe una conexión y
+una `Config`, hace las transiciones de estado y deja el archivo final en su
+sitio con `os.replace` (atómico), limpiando siempre el directorio temporal.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from pathlib import Path
+from typing import Final
+
+from ytm_dl.config import Config
+from ytm_dl.core.cover import CoverFetcher, save_album_cover
+from ytm_dl.core.downloader import AudioDownload, Downloader
+from ytm_dl.core.errors import DownloadError, PermanentDownloadError, TaggerError
+from ytm_dl.core.paths import build_path, unique_path
+from ytm_dl.core.tagger import TagResult, tag_file
+from ytm_dl.db.repositories import TrackRepository
+from ytm_dl.logging_setup import get_logger
+from ytm_dl.models import Track, TrackStatus, utcnow
+
+log = get_logger("core.download")
+
+ERROR_MESSAGE_LIMIT: Final = 500
+
+
+@dataclass(frozen=True)
+class DownloadTarget:
+    """Qué vídeo se descarga realmente y por qué."""
+
+    video_id: str
+    video_type: str | None
+    note: str | None
+    used_counterpart: bool
+
+
+def choose_target(track: Track) -> DownloadTarget:
+    """ATV tal cual; OMV con contraparte → audio ATV; UGC/OMV suelto tal cual."""
+    video_type = (track.video_type or "").upper()
+    if video_type == "OMV":
+        if track.counterpart_video_id:
+            return DownloadTarget(
+                video_id=track.counterpart_video_id,
+                video_type=video_type,
+                note="OMV: se descarga el audio de la contraparte ATV",
+                used_counterpart=True,
+            )
+        return DownloadTarget(
+            video_id=track.video_id,
+            video_type=video_type,
+            note="OMV sin contraparte conocida: se descarga el audio del videoclip",
+            used_counterpart=False,
+        )
+    if video_type == "UGC":
+        return DownloadTarget(
+            video_id=track.video_id,
+            video_type=video_type,
+            note="UGC: audio de contenido de usuario, no es el audio oficial",
+            used_counterpart=False,
+        )
+    return DownloadTarget(
+        video_id=track.video_id,
+        video_type=video_type or None,
+        note=None,
+        used_counterpart=False,
+    )
+
+
+@dataclass
+class DownloadOutcome:
+    """Resultado de `download_one` (lo que la CLI imprime)."""
+
+    track: Track
+    target: DownloadTarget
+    path: Path | None = None
+    audio_format: str | None = None
+    container: str | None = None
+    codec: str | None = None
+    bitrate_kbps: float | None = None
+    duration_s: int | None = None
+    size_bytes: int | None = None
+    has_cover: bool = False
+    cover_bytes: int = 0
+    album_cover_path: Path | None = None
+    tags: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    skipped: bool = False
+    dry_run: bool = False
+
+
+class DownloadService:
+    """Descarga una pista que ya está en la base de datos."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        config: Config,
+        *,
+        downloader: Downloader | None = None,
+        covers: CoverFetcher | None = None,
+        tagger: Callable[..., TagResult] = tag_file,
+        mover: Callable[[Path, Path], None] = os.replace,
+        now: Callable[[], datetime] = utcnow,
+        ffprobe: str = "ffprobe",
+        run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self.conn = conn
+        self.config = config
+        self.downloader = downloader or Downloader(
+            music_dir=config.music_dir, audio_format=config.audio_format, ffprobe=ffprobe, run=run
+        )
+        self.covers = covers or CoverFetcher()
+        self._tag = tagger
+        self._mover = mover
+        self._now = now
+        self.tracks = TrackRepository(conn)
+
+    # ------------------------------------------------------------------ API
+    def download_one(
+        self,
+        video_id: str,
+        *,
+        audio_format: str | None = None,
+        dest: Path | None = None,
+        force: bool = False,
+        dry_run: bool = False,
+    ) -> DownloadOutcome:
+        track = self.tracks.get(video_id)
+        if track is None:
+            raise PermanentDownloadError(
+                f"la pista {video_id} no está en la base de datos; resuelve primero su enlace"
+            )
+
+        config = replace(self.config, music_dir=Path(dest)) if dest is not None else self.config
+        target = choose_target(track)
+        existing = Path(track.file_path) if track.file_path else None
+
+        if (
+            not force
+            and not dry_run
+            and track.status is TrackStatus.DONE
+            and existing is not None
+            and existing.exists()
+        ):
+            return DownloadOutcome(
+                track=track, target=target, path=existing, skipped=True, has_cover=True
+            )
+
+        preview_format = audio_format or config.audio_format
+        final_path = unique_path(
+            build_path(
+                track, config, extension=f".{'opus' if preview_format == 'opus' else 'm4a'}"
+            ),
+            track.video_id,
+            taken=lambda candidate: self._is_taken(candidate, track),
+        )
+
+        if dry_run:
+            return DownloadOutcome(
+                track=track,
+                target=target,
+                path=final_path,
+                audio_format=preview_format,
+                dry_run=True,
+                tags=_preview_tags(track),
+            )
+
+        self.tracks.update_status(video_id, TrackStatus.DOWNLOADING, when=self._now())
+        workdir = self.downloader.workdir_for(video_id)
+        try:
+            audio = self.downloader.download(
+                target.video_id,
+                audio_format=audio_format or config.audio_format,
+                expected_duration_s=track.duration_s,
+                workdir=workdir,
+            )
+            return self._finish(track, target, audio, config, force)
+        except (DownloadError, TaggerError, OSError) as exc:
+            self._mark_error(track, exc)
+            raise
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    # ------------------------------------------------------------- interno
+    def _finish(
+        self,
+        track: Track,
+        target: DownloadTarget,
+        audio: AudioDownload,
+        config: Config,
+        force: bool,
+    ) -> DownloadOutcome:
+        final_path = unique_path(
+            build_path(track, config, extension=f".{audio.extension}"),
+            track.video_id,
+            taken=lambda candidate: self._is_taken(candidate, track),
+        )
+        warnings: list[str] = []
+        if audio.format_fallback:
+            warnings.append(
+                f"el formato preferido no estaba disponible; se usó {audio.audio_format}"
+            )
+        if target.note:
+            warnings.append(target.note)
+
+        cover = None
+        if track.cover_url:
+            cover = self.covers.get(track.cover_url)
+            if cover is None:
+                warnings.append("sin portada: no se pudo descargar o procesar")
+
+        tag_result = self._tag(audio.path, track, cover=cover)
+
+        final_path.parent.mkdir(parents=True, exist_ok=True)
+        album_cover = save_album_cover(cover, final_path.parent) if cover else None
+
+        self._mover(audio.path, final_path)
+
+        self.tracks.update_status(
+            track.video_id,
+            TrackStatus.DONE,
+            file_path=str(final_path),
+            error_msg=None,
+            downloaded_video_id=target.video_id,
+            source_note=target.note,
+            when=self._now(),
+        )
+        log.info("Descargada %s → %s", track.video_id, final_path)
+
+        stored = self.tracks.get(track.video_id) or track
+        return DownloadOutcome(
+            track=stored,
+            target=target,
+            path=final_path,
+            audio_format=audio.audio_format,
+            container=audio.container,
+            codec=audio.codec,
+            bitrate_kbps=audio.bitrate_kbps,
+            duration_s=audio.duration_s,
+            size_bytes=final_path.stat().st_size,
+            has_cover=tag_result.has_cover,
+            cover_bytes=tag_result.cover_bytes,
+            album_cover_path=album_cover,
+            tags=tag_result.fields,
+            warnings=warnings,
+        )
+
+    def _mark_error(self, track: Track, exc: Exception) -> None:
+        message = f"{type(exc).__name__}: {exc}"
+        self.tracks.update_status(
+            track.video_id,
+            TrackStatus.ERROR,
+            error_msg=message[:ERROR_MESSAGE_LIMIT],
+            attempts=track.attempts + 1,
+            when=self._now(),
+        )
+        log.error("Fallo al descargar %s: %s", track.video_id, message)
+
+    def _is_taken(self, candidate: Path, track: Track) -> bool:
+        owner = self.tracks.get_by_file_path(str(candidate))
+        if owner is not None and owner.video_id != track.video_id:
+            return True
+        return candidate.exists() and not self._belongs_to(track, candidate)
+
+    @staticmethod
+    def _belongs_to(track: Track, path: Path) -> bool:
+        return track.file_path is not None and Path(track.file_path) == path
+
+
+def _preview_tags(track: Track) -> dict[str, str]:
+    fields = {
+        "TITLE": track.title,
+        "ARTIST": track.artist,
+        "ALBUM": track.album,
+        "ALBUMARTIST": track.album_artist,
+        "DATE": str(track.year) if track.year else None,
+        "TRACKNUMBER": str(track.track_number) if track.track_number else None,
+    }
+    return {key: value for key, value in fields.items() if value}
+
+
+__all__ = ["DownloadOutcome", "DownloadService", "DownloadTarget", "choose_target"]
