@@ -4,9 +4,10 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 1** — esqueleto del proyecto, configuración, logging, base
-de datos SQLite con migraciones y CLI base (`config`, `db init`, `doctor`).
-Todavía **no** resuelve enlaces ni descarga nada; eso llega en las fases 2–4.
+Estado actual: **fase 2** — además del esqueleto (configuración, logging, SQLite
+con migraciones, `doctor`), la CLI resuelve enlaces de YouTube Music en listas
+de pistas con metadatos (`ytm-dl resolve`) y opcionalmente las guarda como
+pendientes. Todavía **no** se descarga audio (fases 3–4) ni hay GUI (fase 6).
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
 soporte para playlists privadas.
@@ -49,7 +50,7 @@ pip install -e ".[dev]"
 
 El comando `ytm-dl` queda disponible dentro del entorno virtual.
 
-## Uso (fase 1)
+## Uso
 
 ```bash
 ytm-dl --version                  # versión instalada
@@ -60,6 +61,34 @@ ytm-dl db init                    # crea/migra la base de datos
 ytm-dl doctor                     # diagnóstico del entorno (sale != 0 si algo falla)
 ytm-dl doctor -v                  # diagnóstico con log DEBUG
 ```
+
+### `resolve`
+
+```bash
+ytm-dl resolve "https://music.youtube.com/watch?v=GaEG7K2xs6o"
+ytm-dl resolve "https://music.youtube.com/playlist?list=OLAK5uy_..."   # álbum
+ytm-dl resolve "https://music.youtube.com/playlist?list=PL..."          # playlist
+ytm-dl resolve "https://music.youtube.com/watch?v=...&list=RDAMVM..."   # radio
+ytm-dl resolve <url> --save            # guarda fuente y pistas como pendientes
+ytm-dl resolve <url> --json            # solo JSON por stdout (para la GUI)
+ytm-dl resolve <url> --no-enrich       # sin consultas de año/álbum (rápido)
+ytm-dl resolve <radio> --limit 50      # tope de pistas para radios (por defecto 100)
+```
+
+* Formatos aceptados: canción, álbum (`playlist?list=OLAK5uy_…` o
+  `browse/MPREb_…`), playlist y radio, en `music.youtube.com`, `youtube.com`,
+  `m.youtube.com` o `youtu.be`. Una URL de canal o de otro sitio devuelve
+  **código 2** con la lista de formatos válidos.
+* El álbum trae año y número de pista; en las playlists el año se completa
+  consultando el álbum de cada pista, **una sola vez por álbum** (caché en
+  memoria). `--no-enrich` desactiva esas consultas.
+* Las pistas sin `videoId`, bloqueadas o repetidas se omiten con `WARNING` y
+  se cuentan en el resumen; nunca detienen la resolución.
+* `--save` es idempotente: repetirlo no duplica nada y **no toca**
+  `status`/`file_path` de pistas ya descargadas.
+* Códigos de salida: `0` correcto, `1` error de red/resolución/guardado,
+  `2` URL no soportada o uso incorrecto.
+* El detalle real de la API está en [`docs/fase2_hallazgos.md`](docs/fase2_hallazgos.md).
 
 `-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
 con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.
@@ -101,13 +130,16 @@ idempotente.
 ## Pruebas
 
 ```bash
-pytest                    # suite completa, sin red
+pytest                    # suite completa, sin red (las de red se omiten)
+pytest -m network         # integración real contra YouTube Music
 ruff check                # lint
 ruff format --check       # formato
 ```
 
-Las pruebas usan `tmp_path`/`monkeypatch` para los directorios XDG y binarios
-falsos para `ffmpeg`: no tocan el HOME real ni necesitan internet.
+Las pruebas unitarias usan `tmp_path`/`monkeypatch` para los directorios XDG,
+`tests/fixtures/*.json` (respuestas reales anonimizadas y recortadas) y binarios
+falsos para `ffmpeg`: no tocan el HOME real ni necesitan internet. Las de
+`@pytest.mark.network` cubren un enlace de cada tipo y solo corren a petición.
 
 ## Estructura
 
@@ -117,9 +149,11 @@ src/ytm_dl/
 ├── logging_setup.py   # log a archivo con rotación + consola
 ├── models.py          # Track, Source, SourceTrack y enumeraciones
 ├── db/                # conexión, esquema/migraciones y repositorios
-├── core/              # fases 2–5 (resolver, downloader, tagger, queue, sync)
-├── cli/               # argparse: config, db, doctor
+├── core/              # urls.py, resolver.py, clients.py, persist.py (fases 2–5)
+├── cli/               # argparse: config, db, doctor, resolve
 └── gui/               # fase 6 (PySide6), vacío por ahora
+docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
+tests/fixtures/         # respuestas reales anonimizadas
 ```
 
 `core/` y `db/` nunca importan `cli/` ni `gui/`; la CLI y la futura GUI son capas

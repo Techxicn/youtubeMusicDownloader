@@ -51,7 +51,10 @@ ytm_dl = ["py.typed"]
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -m 'not network'"
+markers = [
+    "network: usa la red real contra YouTube Music; se omiten por defecto (pytest -m network)",
+]
 filterwarnings = ["error::DeprecationWarning:ytm_dl.*"]
 
 [tool.ruff]
