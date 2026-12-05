@@ -44,6 +44,13 @@ class TrackStatus(StrEnum):
     ERROR = "error"
 
 
+class ErrorKind(StrEnum):
+    """Clasificación del último fallo de una pista."""
+
+    TRANSIENT = "transient"
+    PERMANENT = "permanent"
+
+
 class SourceType(StrEnum):
     """Tipo de origen del que se resuelven las pistas."""
 
@@ -72,6 +79,11 @@ class Track:
     downloaded_video_id: str | None = None
     source_note: str | None = None
     status: TrackStatus = TrackStatus.PENDING
+    next_attempt_at: datetime | None = None
+    last_error_kind: str | None = None
+    size_bytes: int | None = None
+    bitrate_kbps: float | None = None
+    measured_duration_s: int | None = None
     file_path: str | None = None
     error_msg: str | None = None
     attempts: int = 0
@@ -119,6 +131,7 @@ class SourceTrack:
 
 __all__ = [
     "TIMESTAMP_FORMAT",
+    "ErrorKind",
     "Source",
     "SourceTrack",
     "SourceType",

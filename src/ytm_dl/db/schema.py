@@ -112,6 +112,22 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
             "ALTER TABLE tracks ADD COLUMN source_note TEXT",
         ),
     ),
+    Migration(
+        version=4,
+        description="cola persistente: reintentos, medidas y clasificación de errores (fase 4)",
+        statements=(
+            "ALTER TABLE tracks ADD COLUMN next_attempt_at TEXT",
+            "ALTER TABLE tracks ADD COLUMN last_error_kind TEXT "
+            "CHECK (last_error_kind IS NULL OR last_error_kind IN ('transient', 'permanent'))",
+            "ALTER TABLE tracks ADD COLUMN size_bytes INTEGER "
+            "CHECK (size_bytes IS NULL OR size_bytes >= 0)",
+            "ALTER TABLE tracks ADD COLUMN bitrate_kbps REAL "
+            "CHECK (bitrate_kbps IS NULL OR bitrate_kbps >= 0)",
+            "ALTER TABLE tracks ADD COLUMN measured_duration_s INTEGER "
+            "CHECK (measured_duration_s IS NULL OR measured_duration_s >= 0)",
+            "CREATE INDEX IF NOT EXISTS idx_tracks_queue ON tracks (status, next_attempt_at)",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)

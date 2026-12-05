@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import replace
+from datetime import datetime
 from typing import Any, Final
 
 from ytm_dl.models import (
@@ -53,6 +54,11 @@ _TRACK_COLUMNS: Final = (
     "counterpart_video_id",
     "downloaded_video_id",
     "source_note",
+    "next_attempt_at",
+    "last_error_kind",
+    "size_bytes",
+    "bitrate_kbps",
+    "measured_duration_s",
     "status",
     "file_path",
     "error_msg",
@@ -76,6 +82,7 @@ _SOURCE_COLUMNS: Final = (
 
 
 def _row_to_track(row: sqlite3.Row) -> Track:
+    next_attempt = row["next_attempt_at"]
     return Track(
         video_id=row["video_id"],
         title=row["title"],
@@ -91,6 +98,11 @@ def _row_to_track(row: sqlite3.Row) -> Track:
         counterpart_video_id=row["counterpart_video_id"],
         downloaded_video_id=row["downloaded_video_id"],
         source_note=row["source_note"],
+        next_attempt_at=parse_timestamp(next_attempt) if next_attempt else None,
+        last_error_kind=row["last_error_kind"],
+        size_bytes=row["size_bytes"],
+        bitrate_kbps=row["bitrate_kbps"],
+        measured_duration_s=row["measured_duration_s"],
         status=TrackStatus(row["status"]),
         file_path=row["file_path"],
         error_msg=row["error_msg"],
@@ -222,6 +234,184 @@ class TrackRepository:
         if cursor.rowcount == 0:
             raise TrackNotFoundError(f"no existe la pista {video_id!r}")
 
+    # ------------------------------------------------------- cola (fase 4)
+    def claim_next(self, now: datetime, *, source_id: int | None = None) -> Track | None:
+        """Reclama atómicamente la siguiente pista lista (`pending` y vencida).
+
+        Una sola sentencia `UPDATE … RETURNING`: dos hilos nunca obtienen la
+        misma fila, aunque consulten a la vez.
+        """
+        moment = serialize_timestamp(now)
+        sql = (
+            "UPDATE tracks SET status = ?, updated_at = ? WHERE video_id = ("
+            "  SELECT video_id FROM tracks WHERE status = ? "
+            "  AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
+            "  {source_filter}"
+            "  ORDER BY created_at, video_id LIMIT 1"
+            ") RETURNING *"
+        )
+        params: list[Any] = [
+            TrackStatus.DOWNLOADING.value,
+            moment,
+            TrackStatus.PENDING.value,
+            moment,
+        ]
+        source_filter = ""
+        if source_id is not None:
+            source_filter = (
+                "AND video_id IN (SELECT video_id FROM source_tracks WHERE source_id = ?) "
+            )
+            params.append(source_id)
+        row = self._conn.execute(sql.format(source_filter=source_filter), params).fetchone()
+        return _row_to_track(row) if row is not None else None
+
+    def mark_done(
+        self,
+        video_id: str,
+        *,
+        file_path: str,
+        when: datetime,
+        size_bytes: int | None = None,
+        bitrate_kbps: float | None = None,
+        measured_duration_s: int | None = None,
+        downloaded_video_id: str | _Unset | None = UNSET,
+        source_note: str | _Unset | None = UNSET,
+    ) -> None:
+        """Cierra una descarga correcta y guarda las medidas reales del archivo."""
+        assignments = [
+            "status = ?",
+            "file_path = ?",
+            "error_msg = NULL",
+            "last_error_kind = NULL",
+            "next_attempt_at = NULL",
+            "size_bytes = ?",
+            "bitrate_kbps = ?",
+            "measured_duration_s = ?",
+            "updated_at = ?",
+        ]
+        params: list[Any] = [
+            TrackStatus.DONE.value,
+            file_path,
+            size_bytes,
+            bitrate_kbps,
+            measured_duration_s,
+            serialize_timestamp(when),
+        ]
+        if not isinstance(downloaded_video_id, _Unset):
+            assignments.append("downloaded_video_id = ?")
+            params.append(downloaded_video_id)
+        if not isinstance(source_note, _Unset):
+            assignments.append("source_note = ?")
+            params.append(source_note)
+        params.append(video_id)
+        cursor = self._conn.execute(
+            f"UPDATE tracks SET {', '.join(assignments)} WHERE video_id = ?", params
+        )
+        if cursor.rowcount == 0:
+            raise TrackNotFoundError(f"no existe la pista {video_id!r}")
+
+    def mark_error(self, video_id: str, *, kind: str, message: str, when: datetime) -> None:
+        """Fallo definitivo: `error`, sin más reintentos automáticos."""
+        cursor = self._conn.execute(
+            "UPDATE tracks SET status = ?, error_msg = ?, last_error_kind = ?, "
+            "next_attempt_at = NULL, attempts = attempts + 1, updated_at = ? "
+            "WHERE video_id = ?",
+            (TrackStatus.ERROR.value, message, kind, serialize_timestamp(when), video_id),
+        )
+        if cursor.rowcount == 0:
+            raise TrackNotFoundError(f"no existe la pista {video_id!r}")
+
+    def schedule_retry(
+        self,
+        video_id: str,
+        *,
+        kind: str,
+        message: str,
+        next_attempt_at: datetime,
+        when: datetime,
+    ) -> None:
+        """Fallo transitorio: vuelve a `pending` con una espera futura."""
+        cursor = self._conn.execute(
+            "UPDATE tracks SET status = ?, error_msg = ?, last_error_kind = ?, "
+            "next_attempt_at = ?, attempts = attempts + 1, updated_at = ? WHERE video_id = ?",
+            (
+                TrackStatus.PENDING.value,
+                message,
+                kind,
+                serialize_timestamp(next_attempt_at),
+                serialize_timestamp(when),
+                video_id,
+            ),
+        )
+        if cursor.rowcount == 0:
+            raise TrackNotFoundError(f"no existe la pista {video_id!r}")
+
+    def requeue(self, video_id: str, *, reset_attempts: bool = True, when: datetime) -> None:
+        """Devuelve una pista a `pending` (retry manual o verify)."""
+        cursor = self._conn.execute(
+            "UPDATE tracks SET status = ?, error_msg = NULL, last_error_kind = NULL, "
+            "next_attempt_at = NULL, attempts = CASE WHEN ? THEN 0 ELSE attempts END, "
+            "updated_at = ? WHERE video_id = ?",
+            (
+                TrackStatus.PENDING.value,
+                int(reset_attempts),
+                serialize_timestamp(when),
+                video_id,
+            ),
+        )
+        if cursor.rowcount == 0:
+            raise TrackNotFoundError(f"no existe la pista {video_id!r}")
+
+    def recover_downloading(self, when: datetime) -> int:
+        """Pistas que quedaron en `downloading` (proceso caído) vuelven a `pending`."""
+        cursor = self._conn.execute(
+            "UPDATE tracks SET status = ?, next_attempt_at = NULL, updated_at = ? WHERE status = ?",
+            (
+                TrackStatus.PENDING.value,
+                serialize_timestamp(when),
+                TrackStatus.DOWNLOADING.value,
+            ),
+        )
+        return int(cursor.rowcount or 0)
+
+    def count_by_status(self) -> dict[str, int]:
+        """Conteo por estado (incluye `pending` en espera de reintento)."""
+        rows = self._conn.execute(
+            "SELECT status, COUNT(*) AS total FROM tracks GROUP BY status"
+        ).fetchall()
+        return {str(row["status"]): int(row["total"]) for row in rows}
+
+    def pending_count(self, *, source_id: int | None = None) -> int:
+        """Pistas en `pending` (vencidas o no), opcionalmente de una fuente."""
+        if source_id is None:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM tracks WHERE status = ?", (TrackStatus.PENDING.value,)
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM tracks AS t WHERE t.status = ? AND t.video_id IN "
+                "(SELECT video_id FROM source_tracks WHERE source_id = ?)",
+                (TrackStatus.PENDING.value, source_id),
+            ).fetchone()
+        return int(row[0]) if row is not None else 0
+
+    def waiting_retry(self, now: datetime, limit: int = 20) -> list[Track]:
+        """Pistas pendientes con reintento programado en el futuro."""
+        rows = self._conn.execute(
+            f"SELECT {', '.join(_TRACK_COLUMNS)} FROM tracks "
+            "WHERE status = ? AND next_attempt_at IS NOT NULL AND next_attempt_at > ? "
+            "ORDER BY next_attempt_at LIMIT ?",
+            (TrackStatus.PENDING.value, serialize_timestamp(now), limit),
+        ).fetchall()
+        return [_row_to_track(row) for row in rows]
+
+    def avg_size_bytes(self) -> float | None:
+        """Media de bytes descargados (para estimar espacio libre necesario)."""
+        row = self._conn.execute(
+            "SELECT AVG(size_bytes) FROM tracks WHERE size_bytes IS NOT NULL AND size_bytes > 0"
+        ).fetchone()
+        return float(row[0]) if row is not None and row[0] is not None else None
+
     @staticmethod
     def _track_values(track: Track) -> tuple[Any, ...]:
         return (
@@ -239,6 +429,11 @@ class TrackRepository:
             track.counterpart_video_id,
             track.downloaded_video_id,
             track.source_note,
+            serialize_timestamp(track.next_attempt_at) if track.next_attempt_at else None,
+            track.last_error_kind,
+            track.size_bytes,
+            track.bitrate_kbps,
+            track.measured_duration_s,
             TrackStatus(track.status).value,
             track.file_path,
             track.error_msg,

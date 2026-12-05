@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,8 @@ from ytm_dl.db import (
 )
 from ytm_dl.db.schema import table_names
 from ytm_dl.models import Source, SourceType, Track, TrackStatus, utcnow
+
+NOW = datetime(2026, 12, 5, 12, 0, 0, tzinfo=UTC)
 
 
 class TestSchema:
@@ -140,7 +143,7 @@ class TestMigrationV2:
     """La migración 2 añade columnas sin perder los datos de una base v1."""
 
     def test_schema_version_is_current(self) -> None:
-        assert SCHEMA_VERSION == 3
+        assert SCHEMA_VERSION == 4
 
     def test_v1_database_is_upgraded_without_losing_rows(self, tmp_path: Path) -> None:
         path = tmp_path / "v1.db"
@@ -155,7 +158,7 @@ class TestMigrationV2:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [2, 3]
+            assert [migration.version for migration in applied] == [2, 3, 4]
             assert current_version(conn) == SCHEMA_VERSION
 
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
@@ -238,7 +241,7 @@ class TestMigrationV3:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [3]
+            assert [migration.version for migration in applied] == [3, 4]
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
             assert {"counterpart_video_id", "downloaded_video_id", "source_note"} <= columns
 
@@ -290,6 +293,204 @@ class TestMigrationV3:
         assert stored.source_note == "nota"
         assert stored.status is TrackStatus.DONE
         assert stored.file_path == "/música/v3.opus"
+
+
+class TestMigrationV4:
+    """La migración 4 añade el estado de cola y las medidas sin tocar datos viejos."""
+
+    def test_upgrade_from_v3_keeps_rows(self, tmp_path: Path) -> None:
+        path = tmp_path / "v3.db"
+        conn = connect(path)
+        try:
+            apply_migrations(conn, MIGRATIONS[:3])
+            assert current_version(conn) == 3
+            conn.execute(
+                "INSERT INTO tracks (video_id, title, status, attempts) VALUES (?, ?, 'done', 2)",
+                ("v3track", "Canción v3"),
+            )
+
+            applied = apply_migrations(conn)
+
+            assert [migration.version for migration in applied] == [4]
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
+            assert {
+                "next_attempt_at",
+                "last_error_kind",
+                "size_bytes",
+                "bitrate_kbps",
+                "measured_duration_s",
+            } <= columns
+            row = conn.execute("SELECT * FROM tracks WHERE video_id = 'v3track'").fetchone()
+            assert row["title"] == "Canción v3"
+            assert row["attempts"] == 2
+            assert row["next_attempt_at"] is None
+            assert row["last_error_kind"] is None
+            indexes = {
+                r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")
+            }
+            assert "idx_tracks_queue" in indexes
+        finally:
+            conn.close()
+
+    def test_last_error_kind_is_constrained(self, memory_db: sqlite3.Connection) -> None:
+        memory_db.execute("INSERT INTO tracks (video_id, title) VALUES ('x', 'y')")
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute("UPDATE tracks SET last_error_kind = 'raro' WHERE video_id = 'x'")
+
+
+class TestQueueRepository:
+    def test_claim_next_moves_to_downloading(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="a", title="A"))
+
+        claimed = repo.claim_next(NOW)
+
+        assert claimed is not None
+        assert claimed.video_id == "a"
+        assert claimed.status is TrackStatus.DOWNLOADING
+        assert repo.claim_next(NOW) is None
+
+    def test_claim_respects_next_attempt_at(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="futura", title="Futura"))
+        repo.schedule_retry(
+            "futura",
+            kind="transient",
+            message="503",
+            next_attempt_at=NOW + timedelta(minutes=5),
+            when=NOW,
+        )
+
+        assert repo.claim_next(NOW) is None
+        later = repo.claim_next(NOW + timedelta(minutes=6))
+        assert later is not None and later.video_id == "futura"
+
+    def test_claim_filters_by_source(self, memory_db: sqlite3.Connection) -> None:
+        tracks = TrackRepository(memory_db)
+        sources = SourceRepository(memory_db)
+        tracks.insert(Track(video_id="aaa", title="A"))
+        tracks.insert(Track(video_id="bbb", title="B"))
+        source = sources.insert(Source(url="https://x.invalid/p", type=SourceType.PLAYLIST))
+        sources.link_track(source.id or 0, "bbb", 1)
+
+        claimed = tracks.claim_next(NOW, source_id=source.id)
+
+        assert claimed is not None
+        assert claimed.video_id == "bbb"
+        assert tracks.get("aaa") is not None
+
+    def test_mark_done_stores_measurements(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="m", title="M"))
+        repo.claim_next(NOW)
+
+        repo.mark_done(
+            "m",
+            file_path="/música/m.opus",
+            when=NOW,
+            size_bytes=123456,
+            bitrate_kbps=137.5,
+            measured_duration_s=176,
+            downloaded_video_id="otro",
+            source_note="nota",
+        )
+
+        stored = repo.get("m")
+        assert stored is not None
+        assert stored.status is TrackStatus.DONE
+        assert stored.size_bytes == 123456
+        assert stored.bitrate_kbps == 137.5
+        assert stored.measured_duration_s == 176
+        assert stored.downloaded_video_id == "otro"
+        assert stored.last_error_kind is None
+        assert stored.next_attempt_at is None
+        assert stored.attempts == 0
+
+    def test_mark_error_counts_attempts(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="e", title="E"))
+
+        repo.mark_error("e", kind="permanent", message="Video unavailable", when=NOW)
+
+        stored = repo.get("e")
+        assert stored is not None
+        assert stored.status is TrackStatus.ERROR
+        assert stored.last_error_kind == "permanent"
+        assert stored.attempts == 1
+        assert stored.error_msg == "Video unavailable"
+
+    def test_schedule_retry_sets_future_time(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="r", title="R"))
+        when = NOW + timedelta(seconds=30)
+
+        repo.schedule_retry("r", kind="transient", message="503", next_attempt_at=when, when=NOW)
+
+        stored = repo.get("r")
+        assert stored is not None
+        assert stored.status is TrackStatus.PENDING
+        assert stored.next_attempt_at == when
+        assert stored.attempts == 1
+        assert stored.last_error_kind == "transient"
+
+    def test_requeue_resets_attempts(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="q", title="Q"))
+        repo.mark_error("q", kind="permanent", message="x", when=NOW)
+
+        repo.requeue("q", when=NOW)
+
+        stored = repo.get("q")
+        assert stored is not None
+        assert stored.status is TrackStatus.PENDING
+        assert stored.attempts == 0
+        assert stored.error_msg is None
+        assert stored.last_error_kind is None
+
+    def test_recover_downloading(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="d1", title="D1"))
+        repo.insert(Track(video_id="d2", title="D2"))
+        repo.claim_next(NOW)
+        repo.claim_next(NOW)
+        assert repo.count_by_status()["downloading"] == 2
+
+        recovered = repo.recover_downloading(NOW + timedelta(seconds=1))
+
+        assert recovered == 2
+        assert repo.count_by_status()["pending"] == 2
+        assert repo.claim_next(NOW + timedelta(seconds=2)) is not None
+
+    def test_counts_and_average_size(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        for video_id in ("c1", "c2"):
+            repo.insert(Track(video_id=video_id, title=video_id))
+        repo.claim_next(NOW)
+        repo.mark_done("c1", file_path="/a.opus", when=NOW, size_bytes=4_000_000)
+        repo.mark_error("c2", kind="permanent", message="nope", when=NOW)
+
+        counts = repo.count_by_status()
+
+        assert counts["done"] == 1
+        assert counts["error"] == 1
+        assert repo.avg_size_bytes() == pytest.approx(4_000_000)
+        assert repo.pending_count() == 0
+
+    def test_waiting_retry_lists_future_pending(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="w", title="W"))
+        repo.schedule_retry(
+            "w",
+            kind="transient",
+            message="429",
+            next_attempt_at=NOW + timedelta(minutes=1),
+            when=NOW,
+        )
+
+        waiting = repo.waiting_retry(NOW)
+
+        assert [track.video_id for track in waiting] == ["w"]
+        assert repo.waiting_retry(NOW + timedelta(minutes=2)) == []
 
 
 class TestConstraints:
