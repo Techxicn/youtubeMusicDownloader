@@ -1,0 +1,372 @@
+"""Pruebas de esquema, migraciones, restricciones y repositorios."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from ytm_dl.db import (
+    EXPECTED_TABLES,
+    MIGRATIONS,
+    SCHEMA_VERSION,
+    Migration,
+    RepositoryError,
+    SchemaError,
+    SchemaTooNewError,
+    SourceRepository,
+    TrackNotFoundError,
+    TrackRepository,
+    apply_migrations,
+    connect,
+    current_version,
+    foreign_keys_enabled,
+    initialize_database,
+    journal_mode,
+)
+from ytm_dl.db.schema import table_names
+from ytm_dl.models import Source, SourceType, Track, TrackStatus, utcnow
+
+
+class TestSchema:
+    def test_creates_all_tables(self, memory_db: sqlite3.Connection) -> None:
+        assert table_names(memory_db) == set(EXPECTED_TABLES)
+        assert current_version(memory_db) == SCHEMA_VERSION
+
+    def test_creates_indexes(self, memory_db: sqlite3.Connection) -> None:
+        rows = memory_db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'"
+        ).fetchall()
+        names = {row[0] for row in rows}
+        assert {
+            "idx_tracks_status",
+            "idx_tracks_artist_album",
+            "idx_sources_type",
+            "idx_sources_subscribed",
+            "idx_source_tracks_video",
+            "idx_source_tracks_order",
+        } <= names
+
+    def test_pragmas_on_memory(self, memory_db: sqlite3.Connection) -> None:
+        assert foreign_keys_enabled(memory_db) is True
+        assert journal_mode(memory_db) == "memory"
+
+    def test_pragmas_on_file(self, tmp_path: Path) -> None:
+        conn = connect(tmp_path / "prueba.db")
+        try:
+            assert foreign_keys_enabled(conn) is True
+            assert journal_mode(conn) == "wal"
+        finally:
+            conn.close()
+
+
+class TestMigrations:
+    def test_applies_from_version_zero(self, tmp_path: Path) -> None:
+        conn = connect(tmp_path / "nueva.db")
+        try:
+            assert current_version(conn) == 0
+            applied = apply_migrations(conn)
+            assert [m.version for m in applied] == [m.version for m in MIGRATIONS]
+            assert current_version(conn) == SCHEMA_VERSION
+        finally:
+            conn.close()
+
+    def test_second_run_applies_nothing(self, memory_db: sqlite3.Connection) -> None:
+        assert apply_migrations(memory_db) == []
+        assert current_version(memory_db) == SCHEMA_VERSION
+
+    def test_initialize_database_reports_versions(self, tmp_path: Path) -> None:
+        path = tmp_path / "sub" / "dir" / "ytm.db"
+        conn, before, after = initialize_database(path)
+        conn.close()
+
+        assert path.exists()
+        assert (before, after) == (0, SCHEMA_VERSION)
+
+        conn, before, after = initialize_database(path)
+        conn.close()
+        assert (before, after) == (SCHEMA_VERSION, SCHEMA_VERSION)
+
+    def test_applies_pending_migrations_in_order(self) -> None:
+        conn = connect(":memory:")
+        custom = (
+            Migration(1, "primera", ("CREATE TABLE a (id INTEGER PRIMARY KEY)",)),
+            Migration(2, "segunda", ("CREATE TABLE b (id INTEGER PRIMARY KEY)",)),
+        )
+        try:
+            assert [m.version for m in apply_migrations(conn, custom)] == [1, 2]
+            assert current_version(conn) == 2
+            assert {"a", "b"} <= table_names(conn)
+        finally:
+            conn.close()
+
+    def test_resumes_from_an_older_version(self) -> None:
+        conn = connect(":memory:")
+        step_one = (Migration(1, "primera", ("CREATE TABLE a (id INTEGER PRIMARY KEY)",)),)
+        both = (
+            *step_one,
+            Migration(2, "segunda", ("CREATE TABLE b (id INTEGER PRIMARY KEY)",)),
+        )
+        try:
+            apply_migrations(conn, step_one)
+            assert current_version(conn) == 1
+
+            applied = apply_migrations(conn, both)
+            assert [m.version for m in applied] == [2]
+            assert current_version(conn) == 2
+        finally:
+            conn.close()
+
+    def test_refuses_unknown_future_version(self, memory_db: sqlite3.Connection) -> None:
+        memory_db.execute("PRAGMA user_version = 99")
+        with pytest.raises(SchemaTooNewError, match="versión 99"):
+            apply_migrations(memory_db)
+
+    def test_failed_migration_rolls_back(self) -> None:
+        conn = connect(":memory:")
+        broken = (Migration(1, "rota", ("CREATE TABLE ok (id INTEGER)", "NO ES SQL")),)
+        try:
+            with pytest.raises(SchemaError, match="migración 1"):
+                apply_migrations(conn, broken)
+            assert current_version(conn) == 0
+            assert "ok" not in table_names(conn)
+        finally:
+            conn.close()
+
+
+class TestConstraints:
+    def test_foreign_keys_are_enforced(self, memory_db: sqlite3.Connection) -> None:
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute(
+                "INSERT INTO source_tracks (source_id, video_id) VALUES (999, 'nada')"
+            )
+
+    def test_status_must_be_known(self, memory_db: sqlite3.Connection) -> None:
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute(
+                "INSERT INTO tracks (video_id, title, status) VALUES ('x', 'y', 'terminado')"
+            )
+
+    def test_source_type_must_be_known(self, memory_db: sqlite3.Connection) -> None:
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute(
+                "INSERT INTO sources (url, type) VALUES ('https://x.invalid', 'mixtape')"
+            )
+
+    def test_url_is_unique(self, memory_db: sqlite3.Connection) -> None:
+        memory_db.execute("INSERT INTO sources (url, type) VALUES ('u', 'track')")
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute("INSERT INTO sources (url, type) VALUES ('u', 'track')")
+
+    def test_year_range_and_attempts(self, memory_db: sqlite3.Connection) -> None:
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute("INSERT INTO tracks (video_id, title, year) VALUES ('a', 'b', 12)")
+        with pytest.raises(sqlite3.IntegrityError):
+            memory_db.execute(
+                "INSERT INTO tracks (video_id, title, attempts) VALUES ('c', 'd', -1)"
+            )
+
+    def test_deleting_a_source_cascades(self, memory_db: sqlite3.Connection) -> None:
+        repo_tracks = TrackRepository(memory_db)
+        repo_sources = SourceRepository(memory_db)
+        repo_tracks.insert(Track(video_id="v1", title="T"))
+        source = repo_sources.insert(Source(url="https://x.invalid/p", type=SourceType.PLAYLIST))
+        repo_sources.link_track(source.id or 0, "v1", 1)
+
+        memory_db.execute("DELETE FROM sources WHERE id = ?", (source.id,))
+
+        assert repo_sources.count_source_tracks(source.id or 0) == 0
+
+
+class TestTrackRepository:
+    def test_insert_and_get(self, memory_db: sqlite3.Connection, track: Track) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(track)
+
+        stored = repo.get(track.video_id)
+
+        assert stored is not None
+        assert stored.video_id == track.video_id
+        assert stored.title == track.title
+        assert stored.artist == track.artist
+        assert stored.album == track.album
+        assert stored.year == track.year
+        assert stored.duration_s == track.duration_s
+        assert stored.track_number == track.track_number
+        assert stored.cover_url == track.cover_url
+        assert stored.status is TrackStatus.PENDING
+        assert stored.attempts == 0
+        assert stored.created_at == track.created_at
+
+    def test_get_returns_none_when_missing(self, memory_db: sqlite3.Connection) -> None:
+        assert TrackRepository(memory_db).get("no-existe") is None
+
+    def test_duplicate_insert_fails(self, memory_db: sqlite3.Connection, track: Track) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(track)
+        with pytest.raises(RepositoryError, match="no se pudo insertar"):
+            repo.insert(track)
+
+    def test_upsert_updates_metadata_but_keeps_status(
+        self, memory_db: sqlite3.Connection, track: Track
+    ) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(track)
+        repo.update_status(track.video_id, TrackStatus.DONE, file_path="/tmp/a.opus")
+
+        changed = Track(
+            video_id=track.video_id,
+            title="Otro título",
+            artist="Otro artista",
+            album="Otro álbum",
+            year=2001,
+            status=TrackStatus.PENDING,
+        )
+        repo.upsert_metadata(changed)
+
+        stored = repo.get(track.video_id)
+        assert stored is not None
+        assert stored.title == "Otro título"
+        assert stored.artist == "Otro artista"
+        assert stored.year == 2001
+        assert stored.status is TrackStatus.DONE
+        assert stored.file_path == "/tmp/a.opus"
+
+    def test_update_status_only_touches_given_fields(
+        self, memory_db: sqlite3.Connection, track: Track
+    ) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(track)
+
+        repo.update_status(track.video_id, TrackStatus.ERROR, error_msg="403", attempts=2)
+
+        stored = repo.get(track.video_id)
+        assert stored is not None
+        assert stored.status is TrackStatus.ERROR
+        assert stored.error_msg == "403"
+        assert stored.attempts == 2
+        assert stored.file_path is None
+
+        repo.update_status(track.video_id, TrackStatus.DONE, file_path="a/b.opus", error_msg=None)
+        stored = repo.get(track.video_id)
+        assert stored is not None
+        assert stored.status is TrackStatus.DONE
+        assert stored.file_path == "a/b.opus"
+        assert stored.error_msg is None
+        assert stored.attempts == 2
+
+    def test_update_status_bumps_updated_at(
+        self, memory_db: sqlite3.Connection, track: Track
+    ) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(track)
+        later = utcnow().replace(year=utcnow().year + 1)
+
+        repo.update_status(track.video_id, TrackStatus.DOWNLOADING, when=later)
+
+        stored = repo.get(track.video_id)
+        assert stored is not None
+        assert stored.updated_at == later
+        assert stored.created_at == track.created_at
+
+    def test_update_unknown_track_fails(self, memory_db: sqlite3.Connection) -> None:
+        with pytest.raises(TrackNotFoundError, match="fantasma"):
+            TrackRepository(memory_db).update_status("fantasma", TrackStatus.DONE)
+
+    def test_list_by_status(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        for video_id in ("a", "b", "c"):
+            repo.insert(Track(video_id=video_id, title=video_id))
+        repo.update_status("b", TrackStatus.DONE)
+
+        pending = [t.video_id for t in repo.list_by_status(TrackStatus.PENDING)]
+        done = [t.video_id for t in repo.list_by_status(TrackStatus.DONE)]
+
+        assert pending == ["a", "c"]
+        assert done == ["b"]
+
+
+class TestSourceRepository:
+    def test_insert_returns_identifier(self, memory_db: sqlite3.Connection) -> None:
+        repo = SourceRepository(memory_db)
+        source = repo.insert(
+            Source(
+                url="https://music.youtube.com/playlist?list=OLAK5uy_abc",
+                type=SourceType.PLAYLIST,
+                title="Mi playlist",
+                subscribed=True,
+                target_dir="/tmp/musica",
+            )
+        )
+
+        assert source.id is not None
+        stored = repo.get(source.id)
+        assert stored is not None
+        assert stored.url == source.url
+        assert stored.type is SourceType.PLAYLIST
+        assert stored.subscribed is True
+        assert stored.target_dir == "/tmp/musica"
+
+    def test_get_by_url(self, memory_db: sqlite3.Connection) -> None:
+        repo = SourceRepository(memory_db)
+        repo.insert(Source(url="https://x.invalid/a", type=SourceType.TRACK))
+
+        assert repo.get_by_url("https://x.invalid/a") is not None
+        assert repo.get_by_url("https://x.invalid/b") is None
+        assert repo.get(4242) is None
+
+    def test_list_subscribed(self, memory_db: sqlite3.Connection) -> None:
+        repo = SourceRepository(memory_db)
+        repo.insert(Source(url="https://x.invalid/1", type=SourceType.PLAYLIST, subscribed=True))
+        repo.insert(Source(url="https://x.invalid/2", type=SourceType.PLAYLIST))
+        repo.insert(Source(url="https://x.invalid/3", type=SourceType.ALBUM, subscribed=True))
+
+        urls = [source.url for source in repo.list_subscribed()]
+        assert urls == ["https://x.invalid/1", "https://x.invalid/3"]
+
+    def test_link_tracks_keeps_order_and_is_idempotent(self, memory_db: sqlite3.Connection) -> None:
+        tracks = TrackRepository(memory_db)
+        sources = SourceRepository(memory_db)
+        for video_id, title in (("a", "Uno"), ("b", "Dos"), ("c", "Tres")):
+            tracks.insert(Track(video_id=video_id, title=title))
+        source = sources.insert(Source(url="https://x.invalid/p", type=SourceType.PLAYLIST))
+        source_id = source.id or 0
+
+        sources.link_track(source_id, "c", 3)
+        sources.link_track(source_id, "a", 1)
+        sources.link_track(source_id, "b", 2)
+        sources.link_track(source_id, "a", 1)
+
+        assert sources.count_source_tracks(source_id) == 3
+        assert [t.video_id for t in sources.list_tracks(source_id)] == ["a", "b", "c"]
+
+        sources.link_track(source_id, "a", 5)
+        assert [t.video_id for t in sources.list_tracks(source_id)] == ["b", "c", "a"]
+
+    def test_link_requires_existing_rows(self, memory_db: sqlite3.Connection) -> None:
+        sources = SourceRepository(memory_db)
+        with pytest.raises(RepositoryError, match="no se pudo vincular"):
+            sources.link_track(999, "nada", 1)
+
+
+class TestConnections:
+    def test_sqlite_exceptions_are_not_swallowed(self, tmp_path: Path) -> None:
+        conn = connect(tmp_path / "r.db")
+        try:
+            with pytest.raises(sqlite3.OperationalError):
+                conn.execute("SELECT * FROM tabla_inexistente")
+        finally:
+            conn.close()
+
+    def test_read_only_connection_cannot_write(self, tmp_path: Path) -> None:
+        path = tmp_path / "ro.db"
+        conn, _before, _after = initialize_database(path)
+        conn.close()
+
+        ro = connect(path, read_only=True)
+        try:
+            with pytest.raises(sqlite3.OperationalError):
+                ro.execute("INSERT INTO tracks (video_id, title) VALUES ('a', 'b')")
+        finally:
+            ro.close()

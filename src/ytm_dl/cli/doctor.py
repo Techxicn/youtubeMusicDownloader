@@ -1,0 +1,248 @@
+"""Diagnóstico del entorno para `ytm-dl doctor`.
+
+Todo es inyectable (`which`, `run`, `package_version`) para poder probar la
+lógica sin depender de lo que haya instalado en la máquina.
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from ytm_dl.config import Config, db_path
+from ytm_dl.db import SCHEMA_VERSION, connect, current_version
+
+MIN_PYTHON: Final = (3, 11)
+REQUIRED_PACKAGES: Final = ("yt-dlp", "ytmusicapi", "mutagen", "Pillow")
+
+FEDORA_FFMPEG_HINT: Final = (
+    "Fedora: RPM Fusion trae el ffmpeg completo (con libopus):\n"
+    "  sudo dnf install https://download1.rpmfusion.org/free/fedora/"
+    "rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm\n"
+    "  sudo dnf install ffmpeg"
+)
+FEDORA_FFPROBE_HINT: Final = "Fedora: ffprobe se instala junto con ffmpeg (ver arriba)."
+FEDORA_LIBOPUS_HINT: Final = (
+    "El paquete ffmpeg-free de Fedora puede venir sin libopus; cambia al de RPM Fusion:\n"
+    "  sudo dnf swap ffmpeg-free ffmpeg --allowerasing"
+)
+FEDORA_PYTHON_HINT: Final = (
+    "Fedora: se requiere Python >= 3.11 (sudo dnf install python3.13) "
+    "o un entorno creado con una versión reciente."
+)
+PACKAGES_HINT: Final = 'Reinstala las dependencias con: python -m pip install -e ".[dev]"'
+DB_HINT: Final = "Ejecuta: ytm-dl db init"
+
+RunFn = Callable[..., "subprocess.CompletedProcess[str]"]
+
+_CODEC_LINE = re.compile(r"^(?P<flags>[.A-Z]{6})\s+(?P<name>\S+)")
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """Resultado de una verificación del entorno."""
+
+    name: str
+    ok: bool
+    detail: str
+    hint: str | None = None
+
+
+def _run_capture(binary: str, arguments: Sequence[str], run: RunFn) -> str:
+    """Ejecuta un binario y devuelve su salida; lanza `OSError` si no se puede."""
+    proc = run(
+        [binary, *arguments],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise OSError(
+            f"`{Path(binary).name} {' '.join(arguments)}` falló con código {proc.returncode}"
+        )
+    return proc.stdout or ""
+
+
+def has_libopus(codecs_output: str) -> bool:
+    """Detecta el *encoder* libopus en la salida de `ffmpeg -codecs`.
+
+    Cubre los dos formatos vistos en la práctica: la línea propia del códec
+    (`A....D libopus ...`) y el listado en línea `(encoders: ... libopus ...)`.
+    """
+    for line in codecs_output.splitlines():
+        if "libopus" not in line:
+            continue
+        stripped = line.strip()
+
+        if "encoders:" in stripped:
+            encoders = stripped.split("encoders:", 1)[1].split(")", 1)[0]
+            if "libopus" in encoders:
+                return True
+            continue
+
+        match = _CODEC_LINE.match(stripped)
+        if match and match.group("name") == "libopus":
+            flags = match.group("flags")
+            if len(flags) > 1 and flags[1] == "E":
+                return True
+    return False
+
+
+def _check_python(python_version: Sequence[int]) -> CheckResult:
+    version = tuple(python_version[:3])
+    text = ".".join(str(part) for part in version)
+    minimum = ".".join(str(part) for part in MIN_PYTHON)
+    if version[:2] >= MIN_PYTHON:
+        return CheckResult("Python", True, f"{text} (>= {minimum})")
+    return CheckResult("Python", False, f"{text} es anterior a {minimum}", FEDORA_PYTHON_HINT)
+
+
+def _check_binary(
+    name: str,
+    *,
+    which: Callable[[str], str | None],
+    run: RunFn,
+    hint_missing: str,
+) -> tuple[CheckResult, str | None]:
+    """Verifica existencia y versión de un binario; devuelve también su ruta."""
+    path = which(name)
+    if path is None:
+        return CheckResult(name, False, f"{name} no se encontró en PATH", hint_missing), None
+
+    try:
+        output = _run_capture(path, ["-version"], run)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return CheckResult(name, False, f"{path}: {exc}", hint_missing), path
+
+    first_line = output.splitlines()[0].strip() if output else ""
+    match = re.search(r"version\s+(\S+)", first_line)
+    version = match.group(1) if match else (first_line[:60] or "versión desconocida")
+    return CheckResult(name, True, f"{version} ({path})"), path
+
+
+def _check_libopus(ffmpeg_path: str | None, run: RunFn) -> CheckResult:
+    name = "ffmpeg libopus"
+    if ffmpeg_path is None:
+        return CheckResult(name, False, "no comprobable: falta ffmpeg", FEDORA_FFMPEG_HINT)
+    try:
+        codecs = _run_capture(ffmpeg_path, ["-hide_banner", "-codecs"], run)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return CheckResult(name, False, f"no se pudo listar los códecs: {exc}", None)
+
+    if has_libopus(codecs):
+        return CheckResult(name, True, "encoder libopus disponible")
+    return CheckResult(name, False, "ffmpeg no incluye el encoder libopus", FEDORA_LIBOPUS_HINT)
+
+
+def _check_packages(
+    package_version: Callable[[str], str],
+) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    for package in REQUIRED_PACKAGES:
+        try:
+            version = package_version(package)
+        except importlib.metadata.PackageNotFoundError:
+            results.append(CheckResult(package, False, "no instalado", PACKAGES_HINT))
+        except Exception as exc:  # pragma: no cover - metadatos corruptos
+            results.append(CheckResult(package, False, f"no se pudo leer la versión: {exc}", None))
+        else:
+            results.append(CheckResult(package, True, version))
+    return results
+
+
+def _check_music_dir(music_dir: Path) -> CheckResult:
+    name = "directorio de música"
+    path = Path(music_dir)
+    hint = f'Créalo con: mkdir -p "{path}"'
+    if not path.exists():
+        return CheckResult(name, False, f"{path} no existe", hint)
+    if not path.is_dir():
+        return CheckResult(name, False, f"{path} no es un directorio", hint)
+    if not os.access(path, os.W_OK | os.X_OK):
+        return CheckResult(name, False, f"{path} no es escribible", f"Revisa permisos: {path}")
+    return CheckResult(name, True, f"{path} (escribible)")
+
+
+def _check_database(database: Path | None) -> CheckResult:
+    name = "base de datos"
+    path = Path(database) if database is not None else db_path()
+    if not path.exists():
+        return CheckResult(name, False, f"{path} no existe", DB_HINT)
+
+    try:
+        conn = connect(path)
+    except (OSError, sqlite3.Error) as exc:
+        return CheckResult(name, False, f"no se pudo abrir {path}: {exc}", DB_HINT)
+
+    try:
+        version = current_version(conn)
+    except sqlite3.Error as exc:
+        return CheckResult(name, False, f"no se pudo leer el esquema de {path}: {exc}", DB_HINT)
+    finally:
+        conn.close()
+
+    if version == SCHEMA_VERSION:
+        return CheckResult(name, True, f"{path} (esquema v{version})")
+    if version < SCHEMA_VERSION:
+        return CheckResult(
+            name,
+            False,
+            f"{path} tiene esquema v{version}; se esperaba v{SCHEMA_VERSION}",
+            DB_HINT,
+        )
+    return CheckResult(
+        name,
+        False,
+        f"{path} tiene esquema v{version}, más reciente que el esperado (v{SCHEMA_VERSION})",
+        "Actualiza ytm-dl para usar esta base de datos.",
+    )
+
+
+def collect_checks(
+    *,
+    config: Config,
+    database: Path | None = None,
+    which: Callable[[str], str | None] = shutil.which,
+    run: RunFn | None = None,
+    python_version: Sequence[int] | None = None,
+    package_version: Callable[[str], str] = importlib.metadata.version,
+) -> list[CheckResult]:
+    """Ejecuta todas las verificaciones en orden y devuelve sus resultados."""
+    runner: RunFn = run if run is not None else subprocess.run
+    version_info = python_version if python_version is not None else sys.version_info
+
+    checks: list[CheckResult] = [_check_python(version_info)]
+
+    ffmpeg_result, ffmpeg_path = _check_binary(
+        "ffmpeg", which=which, run=runner, hint_missing=FEDORA_FFMPEG_HINT
+    )
+    checks.append(ffmpeg_result)
+    ffprobe_result, _ = _check_binary(
+        "ffprobe", which=which, run=runner, hint_missing=FEDORA_FFPROBE_HINT
+    )
+    checks.append(ffprobe_result)
+    checks.append(_check_libopus(ffmpeg_path, runner))
+
+    checks.extend(_check_packages(package_version))
+    checks.append(_check_music_dir(config.music_dir))
+    checks.append(_check_database(database))
+    return checks
+
+
+__all__ = [
+    "MIN_PYTHON",
+    "REQUIRED_PACKAGES",
+    "CheckResult",
+    "collect_checks",
+    "has_libopus",
+]

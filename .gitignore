@@ -1,0 +1,30 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Bytecode / cachés de herramientas
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Editores y sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Datos locales del programa (nunca deben entrar al repo)
+*.db
+*.db-wal
+*.db-shm
+*.log

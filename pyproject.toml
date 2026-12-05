@@ -1,0 +1,68 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ytm-dl"
+version = "0.1.0"
+description = "Herramienta personal para descargar música de YouTube Music a un directorio local"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "techxicn_" }]
+keywords = ["youtube-music", "opus", "cli", "fedora"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+# Dependencias de ejecución: solo las que la Fase 1 necesita declarar.
+#   * yt-dlp / ytmusicapi / mutagen / Pillow: las verifica `ytm-dl doctor`.
+#     Todavía no se importan (fases 2-4). PySide6 se instalará en la fase 6 y NO se declara aquí.
+#   * La CLI usa argparse (stdlib): cero dependencias extra para el esqueleto.
+dependencies = [
+    "yt-dlp>=2024.12.13",
+    "ytmusicapi>=1.8.0",
+    "mutagen>=1.47.0",
+    "Pillow>=11.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[project.scripts]
+ytm-dl = "ytm_dl.cli.main:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ytm_dl = ["py.typed"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:ytm_dl.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # acentos y comillas tipográficas en español
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

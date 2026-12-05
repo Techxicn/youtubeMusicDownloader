@@ -1,0 +1,40 @@
+"""Comandos `ytm-dl db ...`."""
+
+from __future__ import annotations
+
+import sys
+
+from ytm_dl.config import db_path
+from ytm_dl.db import SCHEMA_VERSION, SchemaError, initialize_database
+from ytm_dl.logging_setup import get_logger
+
+log = get_logger("db")
+
+
+def cmd_db_init() -> int:
+    """Crea la base de datos y aplica las migraciones pendientes (idempotente)."""
+    path = db_path()
+    conn = None
+    try:
+        conn, before, after = initialize_database(path)
+    except SchemaError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"error: no se pudo crear la base de datos en {path}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if conn is not None:
+            conn.close()
+
+    print(f"Base de datos: {path}")
+    if after > before:
+        print(f"Esquema migrado de v{before} a v{after} (esperado: v{SCHEMA_VERSION})")
+        log.debug("Esquema migrado de v%s a v%s en %s", before, after, path)
+    else:
+        print(f"Esquema ya al día (v{after})")
+        log.debug("Esquema ya al día (v%s) en %s", after, path)
+    return 0
+
+
+__all__ = ["cmd_db_init"]
