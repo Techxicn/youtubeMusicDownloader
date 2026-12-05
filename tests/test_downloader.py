@@ -177,7 +177,7 @@ class TestProbe:
         payload = {
             "streams": [
                 {"codec_type": "audio", "codec_name": "aac"},
-                {"codec_type": "video", "codec_name": "mjpeg"},
+                {"codec_type": "video", "codec_name": "h264"},
             ],
             "format": {"format_name": "mp4", "duration": "10"},
         }
@@ -186,6 +186,20 @@ class TestProbe:
             return completed(stdout=json.dumps(payload))
 
         assert probe_media(tmp_path / "a.m4a", run=run).has_video is True
+
+    def test_attached_cover_is_not_counted_as_video(self, tmp_path: Path) -> None:
+        payload = {
+            "streams": [
+                {"codec_type": "audio", "codec_name": "opus"},
+                {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}},
+            ],
+            "format": {"format_name": "ogg", "duration": "10"},
+        }
+
+        def run(command: list[str], **kwargs: Any) -> Any:
+            return completed(stdout=json.dumps(payload))
+
+        assert probe_media(tmp_path / "a.opus", run=run).has_video is False
 
     def test_failure_is_permanent(self, tmp_path: Path) -> None:
         def run(command: list[str], **kwargs: Any) -> Any:

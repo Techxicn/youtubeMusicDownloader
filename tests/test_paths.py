@@ -62,6 +62,14 @@ class TestRendering:
         assert relative.parts == ("Paco Amoroso", ALBUM_FALLBACK, "Never Gonna Give You Up")
         assert "()" not in str(relative)
 
+    def test_missing_album_with_year_goes_to_singles_without_year(self) -> None:
+        track = make_track(album=None, year=2021)
+
+        relative = render_relative(track, DEFAULT_FILENAME_TEMPLATE)
+
+        assert relative.parts == ("Rick Astley", ALBUM_FALLBACK, "01 - Never Gonna Give You Up")
+        assert "2021" not in str(relative)
+
     def test_missing_year_removes_the_parentheses(self) -> None:
         track = make_track(year=None)
 

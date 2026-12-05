@@ -11,6 +11,7 @@ ser cortés con el servidor.
 from __future__ import annotations
 
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -103,3 +104,41 @@ def test_cover_url_really_serves_a_large_image(resolver: Resolver) -> None:
     assert response.status == 200
     assert payload[:3] == b"\xff\xd8\xff"  # JPEG
     assert len(payload) > 20_000  # miniatura de 1200 px, no de 60 px
+
+
+def test_download_one_track_end_to_end(
+    resolver: Resolver, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resuelve, guarda y descarga una canción real con ffmpeg y mutagen."""
+    from ytm_dl.core.download import DownloadService
+    from ytm_dl.core.downloader import probe_media
+    from ytm_dl.core.persist import save_resolution
+    from ytm_dl.core.tagger import read_cover, read_tags
+    from ytm_dl.db import apply_migrations, connect
+
+    result = resolver.resolve(parse_url(TRACK_URL))
+    conn = connect(":memory:")
+    apply_migrations(conn)
+    try:
+        save_resolution(conn, result)
+        service = DownloadService(conn, Config(music_dir=tmp_path))
+        outcome = service.download_one(result.tracks[0].video_id)
+    finally:
+        conn.close()
+
+    assert outcome.path is not None and outcome.path.exists()
+    assert outcome.path.suffix == ".opus"
+    assert outcome.audio_format == "opus"
+    info = probe_media(outcome.path)
+    assert info.codec == "opus"
+    assert info.duration_s and abs(info.duration_s - 176) <= 3
+
+    tags, has_cover = read_tags(outcome.path)
+    assert tags["title"] == "Mi Deseo"
+    assert tags["artist"] == "Paco Amoroso"
+    assert has_cover is True
+    cover = read_cover(outcome.path)
+    assert cover and cover[:3] == b"\xff\xd8\xff"
+
+    album_cover = outcome.path.parent / "cover.jpg"
+    assert album_cover.exists()

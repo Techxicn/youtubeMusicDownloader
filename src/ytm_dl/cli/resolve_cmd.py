@@ -130,6 +130,7 @@ def _track_payload(track: Track) -> dict[str, Any]:
         "track_number": track.track_number,
         "cover_url": track.cover_url,
         "video_type": track.video_type,
+        "counterpart_video_id": track.counterpart_video_id,
     }
 
 

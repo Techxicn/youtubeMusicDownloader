@@ -208,8 +208,6 @@ class DownloadService:
             warnings.append(
                 f"el formato preferido no estaba disponible; se usó {audio.audio_format}"
             )
-        if target.note:
-            warnings.append(target.note)
 
         cover = None
         if track.cover_url:
@@ -233,7 +231,7 @@ class DownloadService:
             source_note=target.note,
             when=self._now(),
         )
-        log.info("Descargada %s → %s", track.video_id, final_path)
+        log.debug("Descargada %s → %s", track.video_id, final_path)
 
         stored = self.tracks.get(track.video_id) or track
         return DownloadOutcome(
@@ -262,7 +260,7 @@ class DownloadService:
             attempts=track.attempts + 1,
             when=self._now(),
         )
-        log.error("Fallo al descargar %s: %s", track.video_id, message)
+        log.debug("Fallo al descargar %s: %s", track.video_id, message)
 
     def _is_taken(self, candidate: Path, track: Track) -> bool:
         owner = self.tracks.get_by_file_path(str(candidate))

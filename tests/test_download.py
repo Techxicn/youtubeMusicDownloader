@@ -237,6 +237,7 @@ class TestDownloadOne:
 
         assert downloader.calls[0]["video_id"] == "atv99999999"
         assert outcome.target.used_counterpart is True
+        assert outcome.warnings == []  # la nota de fuente no se duplica como aviso
         stored = TrackRepository(memory_db).get("dQw4w9WgXcQ")
         assert stored is not None
         assert stored.downloaded_video_id == "atv99999999"

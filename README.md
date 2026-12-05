@@ -4,10 +4,10 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 2** — además del esqueleto (configuración, logging, SQLite
-con migraciones, `doctor`), la CLI resuelve enlaces de YouTube Music en listas
-de pistas con metadatos (`ytm-dl resolve`) y opcionalmente las guarda como
-pendientes. Todavía **no** se descarga audio (fases 3–4) ni hay GUI (fase 6).
+Estado actual: **fase 3** — además de resolver enlaces (`ytm-dl resolve`), la CLI
+descarga **una** canción sin recodificar (`ytm-dl download`), con portada y
+etiquetas incrustadas y la base de datos actualizada. La cola, la concurrencia
+y la descarga de listas completas llegan en la fase 4; la GUI, en la 6.
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
 soporte para playlists privadas.
@@ -29,6 +29,17 @@ sudo dnf install ffmpeg
 # 3. Si ya tenías ffmpeg-free, cámbialo por el de RPM Fusion
 sudo dnf swap ffmpeg-free ffmpeg --allowerasing
 ```
+
+`yt-dlp` 2026 necesita además un **runtime de JavaScript** (EJS) para extraer
+todos los formatos. Instala `deno` (el que usa por defecto) o `nodejs`:
+
+```bash
+sudo dnf install deno      # Fedora 39+
+# o bien
+sudo dnf install nodejs    # ytm-dl habilita node automáticamente
+```
+
+`ytm-dl doctor` comprueba cuál está disponible.
 
 Comprueba que el encoder existe:
 
@@ -90,6 +101,34 @@ ytm-dl resolve <radio> --limit 50      # tope de pistas para radios (por defecto
   `2` URL no soportada o uso incorrecto.
 * El detalle real de la API está en [`docs/fase2_hallazgos.md`](docs/fase2_hallazgos.md).
 
+### `download`
+
+```bash
+ytm-dl download "https://music.youtube.com/watch?v=GaEG7K2xs6o"
+ytm-dl download GaEG7K2xs6o          # si ya está en la base de datos
+ytm-dl download <url> --format m4a   # fuerza AAC/MP4 en vez de Opus/Ogg
+ytm-dl download <url> --dest ~/Música/otra
+ytm-dl download <url> --dry-run      # muestra formato, fuente, ruta y etiquetas
+ytm-dl download <url> --force        # vuelve a bajar aunque ya esté hecha
+```
+
+* Descarga el mejor stream de audio **sin recodificar**: Opus dentro de WebM se
+  remuxea a Ogg con `ffmpeg -c:a copy`; si no hay Opus se usa AAC en MP4. Nada
+  se reescribe: los paquetes Opus del archivo final son idénticos a los de
+  YouTube (verificado por SHA-256). Si se pidió Opus y solo hay AAC, se avisa.
+* Todo ocurre en `music_dir/.ytm-dl-tmp/` y solo al final, ya verificado y
+  etiquetado, el archivo se mueve a su sitio con `os.replace`.
+* La duración real se comprueba con `ffprobe` contra la de la base de datos
+  (±3 s); si no cuadra, se descarta.
+* Etiquetas: `TITLE`, `ARTIST`, `ALBUM`, `ALBUMARTIST`, `DATE`, `TRACKNUMBER` y
+  portada (JPEG ≤1200 px) incrustada; además `cover.jpg` en la carpeta del
+  álbum si aún no existe.
+* `ATV` se descarga tal cual; un `OMV` con `counterpart` baja el audio oficial
+  de la contraparte; `OMV` suelto y `UGC` se bajan con aviso y nota en la BD.
+* Un enlace de álbum, playlist o radio devuelve **código 2** («eso es de la
+  Fase 4»). Códigos: `0` ok, `1` fallo de descarga/etiquetado, `2` uso.
+* Detalles de la API, del remux y de los tiempos: [`docs/fase3_hallazgos.md`](docs/fase3_hallazgos.md).
+
 `-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
 con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.
 
@@ -108,7 +147,7 @@ Si las variables XDG están definidas, las rutas se recalculan sobre ellas.
 
 ```toml
 music_dir = "/home/tu-usuario/Music/ytm-dl"
-filename_template = "{artist}/{album} ({year})/{track:02d} - {title}"
+filename_template = "{album_artist}/{album} ({year})/{track:02d} - {title}"
 concurrency = 2          # 1–3
 pause_min_s = 1.0        # pausa aleatoria entre descargas
 pause_max_s = 4.0
@@ -116,9 +155,11 @@ audio_format = "opus"    # "opus" (preferido) o "m4a"; nunca recodifica
 max_retries = 3
 ```
 
-Campos admitidos en la plantilla: `artist`, `album`, `year`, `track`, `title`,
-`video_id`. Sin archivo se usan los valores por defecto y **no se crea nada**;
-eso solo ocurre con `config init`.
+Campos admitidos en la plantilla: `album_artist`, `artist`, `album`, `year`,
+`track`, `title`, `video_id`. Sin archivo se usan los valores por defecto y **no
+se crea nada**; eso solo ocurre con `config init`. Si falta el álbum, la carpeta
+es `Sencillos`; sin año desaparece `(año)`; sin nº de pista, el prefijo `NN - `;
+sin `album_artist` se usa `artist`.
 
 ### Base de datos
 
@@ -149,10 +190,12 @@ src/ytm_dl/
 ├── logging_setup.py   # log a archivo con rotación + consola
 ├── models.py          # Track, Source, SourceTrack y enumeraciones
 ├── db/                # conexión, esquema/migraciones y repositorios
-├── core/              # urls.py, resolver.py, clients.py, persist.py (fases 2–5)
-├── cli/               # argparse: config, db, doctor, resolve
+├── core/              # urls, resolver, clients, persist, downloader, paths,
+│                      # cover, tagger, download (servicio)
+├── cli/               # argparse: config, db, doctor, resolve, download
 └── gui/               # fase 6 (PySide6), vacío por ahora
 docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
+docs/fase3_hallazgos.md # formatos, remux, etiquetas y tiempos reales (fase 3)
 tests/fixtures/         # respuestas reales anonimizadas
 ```
 

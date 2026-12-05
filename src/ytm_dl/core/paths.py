@@ -32,6 +32,7 @@ _PATH_SEPARATORS = re.compile(r"[/\\]")
 _EMPTY_BRACKETS = re.compile(r"\s*[(\[]\s*[)\]]")
 _MULTI_SPACE = re.compile(r"\s{2,}")
 _EDGE_JUNK = " -–—.,·|;"
+_ALBUM_FIELD = re.compile(r"\{album(?![_A-Za-z])")
 
 
 class _EmptyField:
@@ -98,6 +99,11 @@ def render_relative(track: Track, template: str) -> PurePosixPath:
     segments: list[str] = []
     for pattern in template.split("/"):
         if not pattern:
+            continue
+        # Sin álbum el segmento entero pasa a «Sencillos» (aunque haya año):
+        # «(2021)» como carpeta no significa nada para el usuario.
+        if _ALBUM_FIELD.search(pattern) and not (track.album or "").strip():
+            segments.append(ALBUM_FALLBACK)
             continue
         rendered = _render_segment(pattern, values)
         if rendered == UNKNOWN_SEGMENT and "{" in pattern:

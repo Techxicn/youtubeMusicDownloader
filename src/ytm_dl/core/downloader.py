@@ -206,7 +206,12 @@ def probe_media(
         duration_s=duration_s,
         bitrate_kbps=bitrate_kbps,
         sample_rate=sample_rate,
-        has_video=any(stream.get("codec_type") == "video" for stream in streams),
+        # La portada incrustada aparece como stream de vídeo con attached_pic.
+        has_video=any(
+            stream.get("codec_type") == "video"
+            and (stream.get("disposition") or {}).get("attached_pic") != 1
+            for stream in streams
+        ),
     )
 
 
@@ -241,6 +246,22 @@ def remux_to_ogg(
         )
 
 
+class _SilentLogger:
+    """Silencia la salida de `yt-dlp`: los errores los informa ytm-dl."""
+
+    def debug(self, message: str) -> None:
+        return
+
+    def info(self, message: str) -> None:
+        return
+
+    def warning(self, message: str) -> None:
+        return
+
+    def error(self, message: str) -> None:
+        log.debug("yt-dlp: %s", message)
+
+
 class YtDlpClient:
     """Envoltorio de `yt-dlp` (librería) para bajar solo el audio elegido."""
 
@@ -264,6 +285,7 @@ class YtDlpClient:
             "noplaylist": True,
             "overwrites": True,
             "retries": 0,  # el reintento es de la fase 4
+            "logger": _SilentLogger(),
         }
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
