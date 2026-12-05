@@ -1,5 +1,431 @@
-"""Fase 3 — pendiente: descarga del mejor stream de audio. Sin implementar."""
+"""Descarga del audio de una canción sin recodificar.
+
+Flujo: `yt-dlp` baja el mejor stream de audio a un directorio temporal dentro
+de `music_dir`; si viene en WebM/Opus se remuxea a Ogg con `ffmpeg -c:a copy`
+(cero recodificación); se verifica con `ffprobe` que el códec no cambió y que
+la duración cuadra con la base de datos.
+
+Este módulo clasifica errores pero **no reintenta**: los reintentos son de la
+fase 4.
+"""
 
 from __future__ import annotations
 
-__all__: list[str] = []
+import importlib
+import json
+import os
+import subprocess
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+from ytm_dl.core.errors import PermanentDownloadError, TransientDownloadError
+from ytm_dl.logging_setup import get_logger
+
+log = get_logger("core.downloader")
+
+DURATION_TOLERANCE_S: Final = 3.0
+OPUS_FORMAT_SELECTOR: Final = "bestaudio[acodec=opus][ext=webm]/bestaudio[acodec=opus]/bestaudio"
+M4A_FORMAT_SELECTOR: Final = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio"
+TMP_DIR_NAME: Final = ".ytm-dl-tmp"
+
+_TRANSIENT_MARKERS: Final = (
+    "timed out",
+    "timeout",
+    "temporary failure",
+    "connection reset",
+    "connection aborted",
+    "connection refused",
+    "network is unreachable",
+    "name or service not known",
+    "http error 5",
+    "http error 429",
+    " 500",
+    " 502",
+    " 503",
+    " 504",
+    "too many requests",
+    "unable to download webpage",
+)
+_PERMANENT_MARKERS: Final = (
+    "private video",
+    "video unavailable",
+    "this video is unavailable",
+    "available in your country",
+    "not made this video available",
+    "blocked it in your country",
+    "removed by the uploader",
+    "members-only",
+    "sign in to confirm your age",
+    "age-restricted",
+    "copyright",
+    "no video formats",
+    "requested format is not available",
+    "does not exist",
+)
+
+
+def classify_download_error(message: str) -> type[Exception]:
+    """Traduce el mensaje de `yt-dlp` a error transitorio o permanente.
+
+    Se miran primero las señales transitorias (un 503 también contiene
+    «unavailable» y debe reintentarse); sin coincidencia, se asume transitorio.
+    """
+    text = message.lower()
+    if any(marker in text for marker in _TRANSIENT_MARKERS):
+        return TransientDownloadError
+    if any(marker in text for marker in _PERMANENT_MARKERS):
+        return PermanentDownloadError
+    return TransientDownloadError
+
+
+@dataclass(frozen=True)
+class MediaInfo:
+    """Lo que `ffprobe` dice del archivo final."""
+
+    container: str
+    codec: str
+    duration_s: float | None
+    bitrate_kbps: float | None
+    sample_rate: int | None
+    has_video: bool
+
+
+@dataclass(frozen=True)
+class RawDownload:
+    """Resultado crudo de `yt-dlp` (antes de remuxear)."""
+
+    path: Path
+    video_id: str
+    format_id: str
+    ext: str
+    acodec: str
+    abr: float | None
+    asr: int | None
+    duration_s: float | None
+    filesize: int | None
+
+    @property
+    def audio_format(self) -> str:
+        """`opus` o `m4a` según el códec real entregado por YouTube."""
+        codec = (self.acodec or "").lower()
+        if codec.startswith("opus"):
+            return "opus"
+        if codec.startswith("mp4a") or codec in {"aac", "m4a"}:
+            return "m4a"
+        return codec or "desconocido"
+
+
+@dataclass(frozen=True)
+class AudioDownload:
+    """Audio ya en su contenedor definitivo, dentro del directorio de trabajo."""
+
+    path: Path
+    audio_format: str
+    container: str
+    codec: str
+    bitrate_kbps: float | None
+    duration_s: int
+    size_bytes: int
+    source: RawDownload
+    remuxed: bool
+    format_fallback: bool
+
+    @property
+    def extension(self) -> str:
+        return self.path.suffix.lstrip(".")
+
+
+def _run_command(
+    command: list[str],
+    *,
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    except FileNotFoundError as exc:
+        raise PermanentDownloadError(f"no se encontró el ejecutable «{command[0]}»") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise TransientDownloadError(f"fallo al ejecutar {command[0]}: {exc}") from exc
+
+
+def probe_media(
+    path: Path,
+    *,
+    ffprobe: str = "ffprobe",
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    timeout: int = 60,
+) -> MediaInfo:
+    """Lee códec, contenedor, duración y tasa de bits con `ffprobe`."""
+    command = [
+        ffprobe,
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(path),
+    ]
+    proc = _run_command(command, run=run, timeout=timeout)
+    if proc.returncode != 0:
+        raise PermanentDownloadError(
+            f"ffprobe no pudo leer {path.name}: {(proc.stderr or '').strip()[:200]}"
+        )
+    try:
+        data = json.loads(proc.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        raise PermanentDownloadError(f"ffprobe devolvió algo ilegible: {exc}") from exc
+
+    streams = data.get("streams") or []
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if audio is None:
+        raise PermanentDownloadError(f"{path.name} no tiene ninguna pista de audio")
+
+    container = str((data.get("format") or {}).get("format_name") or "")
+    duration = (data.get("format") or {}).get("duration") or audio.get("duration")
+    bitrate = (data.get("format") or {}).get("bit_rate")
+    try:
+        duration_s = float(duration) if duration is not None else None
+    except (TypeError, ValueError):
+        duration_s = None
+    try:
+        bitrate_kbps = round(int(bitrate) / 1000, 2) if bitrate else None
+    except (TypeError, ValueError):
+        bitrate_kbps = None
+    try:
+        sample_rate = int(audio["sample_rate"]) if audio.get("sample_rate") else None
+    except (TypeError, ValueError):
+        sample_rate = None
+
+    return MediaInfo(
+        container=container,
+        codec=str(audio.get("codec_name") or ""),
+        duration_s=duration_s,
+        bitrate_kbps=bitrate_kbps,
+        sample_rate=sample_rate,
+        has_video=any(stream.get("codec_type") == "video" for stream in streams),
+    )
+
+
+def remux_to_ogg(
+    source: Path,
+    target: Path,
+    *,
+    ffmpeg: str = "ffmpeg",
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    timeout: int = 300,
+) -> None:
+    """Pasa Opus de WebM a Ogg copiando el stream (`-c:a copy`, sin recodificar)."""
+    command = [
+        ffmpeg,
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-i",
+        str(source),
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "copy",
+        "-vn",
+        str(target),
+    ]
+    proc = _run_command(command, run=run, timeout=timeout)
+    if proc.returncode != 0 or not target.exists():
+        detail = (proc.stderr or "").strip().splitlines()[-1:]
+        raise PermanentDownloadError(
+            f"ffmpeg no pudo remuxear a Ogg: {(detail[0] if detail else '')[:200]}"
+        )
+
+
+class YtDlpClient:
+    """Envoltorio de `yt-dlp` (librería) para bajar solo el audio elegido."""
+
+    def __init__(self, *, js_runtimes: Mapping[str, Any] | None = None) -> None:
+        # yt-dlp 2026 necesita un runtime de JavaScript (EJS); deno va primero
+        # y node se habilita como alternativa si está instalado.
+        self.js_runtimes: dict[str, Any] = dict(js_runtimes or {"deno": {}, "node": {}})
+
+    def fetch(self, video_id: str, *, audio_format: str, out_dir: Path) -> RawDownload:
+        yt_dlp = importlib.import_module("yt_dlp")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        selector = OPUS_FORMAT_SELECTOR if audio_format == "opus" else M4A_FORMAT_SELECTOR
+        options = {
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "format": selector,
+            "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
+            "paths": {"temp": str(out_dir)},
+            "js_runtimes": self.js_runtimes,
+            "noplaylist": True,
+            "overwrites": True,
+            "retries": 0,  # el reintento es de la fase 4
+        }
+        try:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                info = ydl.extract_info(
+                    f"https://music.youtube.com/watch?v={video_id}", download=True
+                )
+        except Exception as exc:  # yt-dlp lanza DownloadError y otras genéricas
+            error_type = classify_download_error(str(exc))
+            raise error_type(f"yt-dlp: {_shorten(str(exc))}") from exc
+
+        requested = (info.get("requested_downloads") or [{}])[0]
+        raw_path = requested.get("filepath") or info.get("_filename")
+        if not raw_path or not Path(raw_path).exists():
+            raise PermanentDownloadError("yt-dlp terminó sin dejar ningún archivo")
+        path = Path(raw_path)
+        if path.stat().st_size == 0:
+            raise PermanentDownloadError(f"el archivo descargado está vacío: {path.name}")
+
+        return RawDownload(
+            path=path,
+            video_id=str(info.get("id") or video_id),
+            format_id=str(info.get("format_id") or ""),
+            ext=str(info.get("ext") or path.suffix.lstrip(".")),
+            acodec=str(info.get("acodec") or ""),
+            abr=info.get("abr"),
+            asr=info.get("asr"),
+            duration_s=info.get("duration"),
+            filesize=requested.get("filesize") or info.get("filesize") or path.stat().st_size,
+        )
+
+
+def _shorten(message: str, limit: int = 300) -> str:
+    one_line = " ".join(message.split())
+    return one_line if len(one_line) <= limit else one_line[: limit - 1] + "…"
+
+
+class Downloader:
+    """Baja, remuxea y verifica el audio de una pista en su directorio temporal."""
+
+    def __init__(
+        self,
+        *,
+        music_dir: Path,
+        audio_format: str = "opus",
+        client: Any | None = None,
+        probe: Callable[..., MediaInfo] = probe_media,
+        remux: Callable[..., None] = remux_to_ogg,
+        ffprobe: str = "ffprobe",
+        ffmpeg: str = "ffmpeg",
+        run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self.music_dir = Path(music_dir)
+        self.audio_format = audio_format
+        self.client = client if client is not None else YtDlpClient()
+        self._probe = probe
+        self._remux = remux
+        self._ffprobe = ffprobe
+        self._ffmpeg = ffmpeg
+        self._run = run
+
+    def workdir_for(self, video_id: str) -> Path:
+        """Directorio temporal dentro de `music_dir` (mismo sistema de archivos)."""
+        return self.music_dir / TMP_DIR_NAME / f"{video_id}-{os.getpid()}"
+
+    def download(
+        self,
+        video_id: str,
+        *,
+        audio_format: str | None = None,
+        expected_duration_s: int | None = None,
+        workdir: Path | None = None,
+    ) -> AudioDownload:
+        """Descarga y deja el audio listo en `workdir` (sin moverlo al destino)."""
+        requested_format = audio_format or self.audio_format
+        if requested_format not in {"opus", "m4a"}:
+            raise PermanentDownloadError(f"formato de audio no soportado: {requested_format}")
+
+        target_dir = Path(workdir) if workdir is not None else self.workdir_for(video_id)
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        raw = self.client.fetch(video_id, audio_format=requested_format, out_dir=target_dir)
+        actual_format = raw.audio_format
+        if actual_format not in {"opus", "m4a"}:
+            raise PermanentDownloadError(
+                f"YouTube entregó un códec sin soporte ({raw.acodec or 'desconocido'}) "
+                f"para {video_id}"
+            )
+        format_fallback = actual_format != requested_format
+        if format_fallback:
+            log.warning(
+                "El formato %s no estaba disponible para %s; se usa %s",
+                requested_format,
+                video_id,
+                actual_format,
+            )
+
+        if actual_format == "opus":
+            final = target_dir / "audio.opus"
+            remuxed = False
+            if raw.ext.lower() in {"webm", "matroska", "mka"}:
+                self._remux(raw.path, final, ffmpeg=self._ffmpeg, run=self._run)
+                remuxed = True
+            else:
+                os.replace(raw.path, final)
+            expected_codec = "opus"
+        else:
+            final = target_dir / "audio.m4a"
+            if raw.ext.lower() not in {"m4a", "mp4"}:
+                raise PermanentDownloadError(
+                    f"contenedor inesperado para AAC ({raw.ext}); no se recodifica"
+                )
+            os.replace(raw.path, final)
+            remuxed = False
+            expected_codec = "aac"
+
+        info = self._probe(final, ffprobe=self._ffprobe, run=self._run)
+        if info.codec != expected_codec:
+            raise PermanentDownloadError(
+                f"el códec cambió al remuxear ({info.codec} en vez de {expected_codec}); "
+                "se descarta el archivo"
+            )
+        if expected_duration_s:
+            measured = info.duration_s or raw.duration_s
+            if measured is None:
+                raise PermanentDownloadError("no se pudo medir la duración del audio")
+            if abs(measured - expected_duration_s) > DURATION_TOLERANCE_S:
+                raise PermanentDownloadError(
+                    f"duración inesperada: {measured:.1f} s frente a {expected_duration_s} s "
+                    f"de la base de datos (tolerancia ±{DURATION_TOLERANCE_S:.0f} s)"
+                )
+
+        duration = round(info.duration_s or raw.duration_s or 0)
+        log.debug(
+            "Audio listo: %s (%s, %s kbps, %d s, remux=%s)",
+            final.name,
+            info.codec,
+            info.bitrate_kbps,
+            duration,
+            remuxed,
+        )
+        return AudioDownload(
+            path=final,
+            audio_format=actual_format,
+            container=info.container,
+            codec=info.codec,
+            bitrate_kbps=info.bitrate_kbps or raw.abr,
+            duration_s=duration,
+            size_bytes=final.stat().st_size,
+            source=raw,
+            remuxed=remuxed,
+            format_fallback=format_fallback,
+        )
+
+
+__all__ = [
+    "DURATION_TOLERANCE_S",
+    "AudioDownload",
+    "Downloader",
+    "MediaInfo",
+    "RawDownload",
+    "YtDlpClient",
+    "classify_download_error",
+    "probe_media",
+    "remux_to_ogg",
+]

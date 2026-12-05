@@ -23,4 +23,29 @@ class NetworkError(ResolveError):
     """Fallo de red o del servicio remoto (posiblemente transitorio)."""
 
 
-__all__ = ["NetworkError", "ResolveError", "UnsupportedUrlError", "YtmDlError"]
+class DownloadError(YtmDlError):
+    """No se pudo bajar el audio de una pista."""
+
+
+class TransientDownloadError(DownloadError):
+    """Fallo recuperable (red, 5xx, límite de peticiones): la cola reintentará."""
+
+
+class PermanentDownloadError(DownloadError):
+    """Fallo definitivo (no disponible, región, privado, sin audio): no reintentar."""
+
+
+class TaggerError(YtmDlError):
+    """No se pudieron escribir o verificar las etiquetas."""
+
+
+__all__ = [
+    "DownloadError",
+    "NetworkError",
+    "PermanentDownloadError",
+    "ResolveError",
+    "TaggerError",
+    "TransientDownloadError",
+    "UnsupportedUrlError",
+    "YtmDlError",
+]
