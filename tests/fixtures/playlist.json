@@ -1,0 +1,1217 @@
+{
+ "id": "PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq",
+ "title": "Playlist de prueba",
+ "author": {
+  "name": "Cuenta de prueba",
+  "id": null
+ },
+ "trackCount": 123,
+ "year": "2026",
+ "thumbnails": [
+  {
+   "url": "https://i.ytimg.com/pl_c/PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq/studio_square_thumbnail.jpg?sqp=CLiC0dgG-oaymwEICDwQPCAASFqi85f_AwYI19HMzgY&rs=AMzJL3mh4jBMO0ZoV2uD3knbyiSOcQjLvw",
+   "width": 60,
+   "height": 60
+  },
+  {
+   "url": "https://i.ytimg.com/pl_c/PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq/studio_square_thumbnail.jpg?sqp=CLiC0dgG-oaymwEICHgQeCAASFqi85f_AwYI19HMzgY&rs=AMzJL3nHLhno6_59PEt2UMtw08xzvlLt2Q",
+   "width": 120,
+   "height": 120
+  }
+ ],
+ "tracks": [
+  {
+   "videoId": "D_QLxj8jCF0",
+   "title": "Seven Nation Army",
+   "artists": [
+    {
+     "name": "The White Stripes",
+     "id": "UCD0Wge1UpszMtqK3P9x50vA"
+    }
+   ],
+   "album": {
+    "name": "Elephant",
+    "id": "MPREb_sn5Vym75jtL"
+   },
+   "duration": "3:53",
+   "duration_seconds": 233,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/tntNX15loRQ3Bqmw4MJunOy_lC43qU2Dqu3eBGWBSbQodGgzIDbnNDLtHCYpsKggh592RmaHnDdSacEe=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/tntNX15loRQ3Bqmw4MJunOy_lC43qU2Dqu3eBGWBSbQodGgzIDbnNDLtHCYpsKggh592RmaHnDdSacEe=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "i6RCNEm5bcM",
+   "title": "Around The World",
+   "artists": [
+    {
+     "name": "Red Hot Chili Peppers",
+     "id": "UCrSorX845CEWXzU4Z7BojjA"
+    }
+   ],
+   "album": {
+    "name": "Californication (Deluxe Version)",
+    "id": "MPREb_9zDg9WFf7KR"
+   },
+   "duration": "3:59",
+   "duration_seconds": 239,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/vEzFuxLILzCtIKEdZWOwSoIfXN3462-JcZ7AYXgV7i9n06NzazzUQOloJ7ghh2Weswt7OcJQH79BI9kePA=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/vEzFuxLILzCtIKEdZWOwSoIfXN3462-JcZ7AYXgV7i9n06NzazzUQOloJ7ghh2Weswt7OcJQH79BI9kePA=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "r-P1pcayiZk",
+   "title": "Youngest Daughter",
+   "artists": [
+    {
+     "name": "Superheaven",
+     "id": "UCAVNHrm8w5mdqAMYEylV_aA"
+    }
+   ],
+   "album": {
+    "name": "Jar",
+    "id": "MPREb_T0qXDta1ePs"
+   },
+   "duration": "4:10",
+   "duration_seconds": 250,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/fyipiGcLbKzME6vhak6jfM_MmpQApLvUcfTZWaQSGSoIfz5Fk5D-uqtBc6jCxTy1TafynBwZMzamXpXx=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/fyipiGcLbKzME6vhak6jfM_MmpQApLvUcfTZWaQSGSoIfz5Fk5D-uqtBc6jCxTy1TafynBwZMzamXpXx=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "L89j-KDtDqk",
+   "title": "Phantom Bride",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": {
+    "name": "Gore",
+    "id": "MPREb_hIxj84Vx9zn"
+   },
+   "duration": "4:54",
+   "duration_seconds": 294,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/XuIuCBgImjW8sca7AopphKQwRUVFEL61i8CfpJ5ECFalb7dqOf-Qv5jPDQJ_aszFNdjiVl7wYq9-xwUrpA=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/XuIuCBgImjW8sca7AopphKQwRUVFEL61i8CfpJ5ECFalb7dqOf-Qv5jPDQJ_aszFNdjiVl7wYq9-xwUrpA=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "T-De_zAKxwU",
+   "title": "One Weak",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": {
+    "name": "Adrenaline",
+    "id": "MPREb_y4wIAgkAA57"
+   },
+   "duration": "4:29",
+   "duration_seconds": 269,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/buXTMU6Txq3ZvLMPY257FBDGCRVHPAE9-IXmVzeZ-eVeeUZ1DI548rH_OyLX7z06n3ebKb4KXI2EN-Q5=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/buXTMU6Txq3ZvLMPY257FBDGCRVHPAE9-IXmVzeZ-eVeeUZ1DI548rH_OyLX7z06n3ebKb4KXI2EN-Q5=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "3sLzWk60GRI",
+   "title": "Send the Pain Below",
+   "artists": [
+    {
+     "name": "Chevelle",
+     "id": "UCHzSN1e7DqRkwi8DVlr1tkw"
+    }
+   ],
+   "album": {
+    "name": "Wonder What's Next (Expanded Edition)",
+    "id": "MPREb_6CNIOicYpV6"
+   },
+   "duration": "4:13",
+   "duration_seconds": 253,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/uxHxY9wMkM0ApROCNBBZ22ksKVaUj6DsVmzBbCPN1sRV1RAc4hrTMl0XU9zrbJQay3uOBbX7bD2ypeJQ=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/uxHxY9wMkM0ApROCNBBZ22ksKVaUj6DsVmzBbCPN1sRV1RAc4hrTMl0XU9zrbJQay3uOBbX7bD2ypeJQ=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "-YQ8IbVIwPM",
+   "title": "Somewhere I Belong",
+   "artists": [
+    {
+     "name": "Linkin Park",
+     "id": "UCxgN32UVVztKAQd2HkXzBtw"
+    }
+   ],
+   "album": {
+    "name": "Meteora",
+    "id": "MPREb_qMlbe7gLeuH"
+   },
+   "duration": "3:34",
+   "duration_seconds": 214,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/dNfpEZtqYYsrHaHpSE9ik5vGgUSVLKE5DycRz8VMLdIQV_GYz7GpGUkMnU9I0926zLRQEAIUwdsjYCuG=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/dNfpEZtqYYsrHaHpSE9ik5vGgUSVLKE5DycRz8VMLdIQV_GYz7GpGUkMnU9I0926zLRQEAIUwdsjYCuG=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "84eZbbhIpQw",
+   "title": "Lovers",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": null,
+   "duration": "4:32",
+   "duration_seconds": 272,
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/84eZbbhIpQw/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3m5yQ9Rg_NJFKLp3OIl-rVJqRR5Jg",
+     "width": 400,
+     "height": 225
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "tvQmJUNWOYw",
+   "title": "Dirty Blue Balloons",
+   "artists": [
+    {
+     "name": "Failure",
+     "id": "UCYMu2TKjqagU93V1azZ09ew"
+    }
+   ],
+   "album": {
+    "name": "Fantastic Planet",
+    "id": "MPREb_EEZYC2fOg8k"
+   },
+   "duration": "4:24",
+   "duration_seconds": 264,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/R2QHE2rrQTynTtO7qlIYxPrcYO1Q6XghG8Wbfqd59gQO3nfPIjsm6WuPhJk4__NxQn_Pgk6jF6r2f13x=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/R2QHE2rrQTynTtO7qlIYxPrcYO1Q6XghG8Wbfqd59gQO3nfPIjsm6WuPhJk4__NxQn_Pgk6jF6r2f13x=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "FapBH3j6WoA",
+   "title": "Exit Music (For A Film)",
+   "artists": [
+    {
+     "name": "Radiohead",
+     "id": "UCr_iyUANcn9OX_yy9piYoLw"
+    }
+   ],
+   "album": {
+    "name": "OK Computer OKNOTOK 1997 2017",
+    "id": "MPREb_b9Yfli6Cg79"
+   },
+   "duration": "4:26",
+   "duration_seconds": 266,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/gdMTA2cTkNFr6COYNygeVpgIpxR2yNg5MjaX02OQqmsU6NlymcR2mqWR0UZe2HaBYVSTHU8lIQamafQC=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/gdMTA2cTkNFr6COYNygeVpgIpxR2yNg5MjaX02OQqmsU6NlymcR2mqWR0UZe2HaBYVSTHU8lIQamafQC=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "4PqmVUilqRo",
+   "title": "MX  - Deftones | Lyrics & Sub Español",
+   "artists": [
+    {
+     "name": "Argty Subs",
+     "id": "UCMWCzIUztxBks93r---2Tvg"
+    }
+   ],
+   "album": null,
+   "duration": "4:52",
+   "duration_seconds": 292,
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/4PqmVUilqRo/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kMjqtCpXJemop-OUdiwIPCW1jrug",
+     "width": 400,
+     "height": 225
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_UGC",
+   "isAvailable": true
+  },
+  {
+   "videoId": "T9o-L9Ro9ss",
+   "title": "In On It",
+   "artists": [
+    {
+     "name": "Superheaven",
+     "id": "UCAVNHrm8w5mdqAMYEylV_aA"
+    }
+   ],
+   "album": {
+    "name": "Jar",
+    "id": "MPREb_T0qXDta1ePs"
+   },
+   "duration": "3:24",
+   "duration_seconds": 204,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/fyipiGcLbKzME6vhak6jfM_MmpQApLvUcfTZWaQSGSoIfz5Fk5D-uqtBc6jCxTy1TafynBwZMzamXpXx=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/fyipiGcLbKzME6vhak6jfM_MmpQApLvUcfTZWaQSGSoIfz5Fk5D-uqtBc6jCxTy1TafynBwZMzamXpXx=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "InjQlPuax0w",
+   "title": "Nancy France",
+   "artists": [
+    {
+     "name": "Narrow Head",
+     "id": "UCuhscHezuMk-tz3UWuLbtSQ"
+    }
+   ],
+   "album": {
+    "name": "Satisfaction",
+    "id": "MPREb_aasLFswIUjQ"
+   },
+   "duration": "1:56",
+   "duration_seconds": 116,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/8SMJ5TN2lWhv6BO_RFRSmBpnsa0_V25JgKe4_MEhjJQrnsKg1RICeNlcC_sU0qoPOvQILOFZ8UG8uy8=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/8SMJ5TN2lWhv6BO_RFRSmBpnsa0_V25JgKe4_MEhjJQrnsKg1RICeNlcC_sU0qoPOvQILOFZ8UG8uy8=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "jd_HmLEhVqA",
+   "title": "Break Stuff",
+   "artists": [
+    {
+     "name": "Limp Bizkit",
+     "id": "UCXe06VQdj4l_LyuUGh__DQg"
+    }
+   ],
+   "album": {
+    "name": "Significant Other",
+    "id": "MPREb_hunJy8cOacc"
+   },
+   "duration": "2:47",
+   "duration_seconds": 167,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/q2duCD11peXAT-T_vSHmtifGAAoYf6Bo5h0TwNN1ZqcP9oJJ_h4J5oyVmzCm9j4TiJr2hvrVhDTs9OQ=w60-h60-s-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/q2duCD11peXAT-T_vSHmtifGAAoYf6Bo5h0TwNN1ZqcP9oJJ_h4J5oyVmzCm9j4TiJr2hvrVhDTs9OQ=w120-h120-s-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "ng_vqlKtxLs",
+   "title": "In Bloom",
+   "artists": [
+    {
+     "name": "Nirvana",
+     "id": "UCrPe3hLA51968GwxHSZ1llw"
+    }
+   ],
+   "album": {
+    "name": "Nevermind",
+    "id": "MPREb_jPOYfjGgApr"
+   },
+   "duration": "4:16",
+   "duration_seconds": 256,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/eyKiPBSqEu556sYTd_IyZhfxun5e_hatZ9tAyu8bnmVRgtbM3aW-SXUvhVX-d7s1oU0Yf3a38JOuYMZK5w=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/eyKiPBSqEu556sYTd_IyZhfxun5e_hatZ9tAyu8bnmVRgtbM3aW-SXUvhVX-d7s1oU0Yf3a38JOuYMZK5w=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "9kIv6vVRKpw",
+   "title": "Black Hole Sun",
+   "artists": [
+    {
+     "name": "Soundgarden",
+     "id": "UCfTh3k6OyoUutinINQJiIHA"
+    }
+   ],
+   "album": {
+    "name": "Superunknown (Deluxe Edition)",
+    "id": "MPREb_nbiCFWcFGBK"
+   },
+   "duration": "5:19",
+   "duration_seconds": 319,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/BrZVIFcO_XZbT-wHp1XmcmAxJoIuqy2wQQ2K50UuW9f-T94POAPaJDN01H8Gor0O4_3ltotLLAg7h1_e=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/BrZVIFcO_XZbT-wHp1XmcmAxJoIuqy2wQQ2K50UuW9f-T94POAPaJDN01H8Gor0O4_3ltotLLAg7h1_e=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "gm8vfUA81fk",
+   "title": "Do Not Enter",
+   "artists": [
+    {
+     "name": "Glare",
+     "id": "UCVpnGkn7WCHuLmBaVD55L6A"
+    }
+   ],
+   "album": {
+    "name": "Void in Blue",
+    "id": "MPREb_4PtxZ2i1qfe"
+   },
+   "duration": "2:51",
+   "duration_seconds": 171,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/YW_69bWRBUchZeO3fQSph_bjJFNUgYxpWCKhnT_MIWmfXeSGPdAM8FyT1i8limxLRlAClh4mD8u7ZHQ=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/YW_69bWRBUchZeO3fQSph_bjJFNUgYxpWCKhnT_MIWmfXeSGPdAM8FyT1i8limxLRlAClh4mD8u7ZHQ=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "66uV5xdgSNU",
+   "title": "In The End",
+   "artists": [
+    {
+     "name": "Skrape",
+     "id": "UC_dcQ_RA5FXYSSyW02w-PHQ"
+    }
+   ],
+   "album": {
+    "name": "Up The Dose",
+    "id": "MPREb_4PmOMx1n4JV"
+   },
+   "duration": "2:57",
+   "duration_seconds": 177,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/KJ8mVnngsYo4gC3mKNX1_GpZ6yuToiEz50wrzG76gXMEAACpopPMZZqgl8jMWoY5IKFokm2d8tXuMs5XrA=w60-h60-s-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/KJ8mVnngsYo4gC3mKNX1_GpZ6yuToiEz50wrzG76gXMEAACpopPMZZqgl8jMWoY5IKFokm2d8tXuMs5XrA=w120-h120-s-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "Wq9dXy615jE",
+   "title": "smoky",
+   "artists": [
+    {
+     "name": "Nextime",
+     "id": "UCvsPZCHilJx1-8S8tsAhuFQ"
+    },
+    {
+     "name": "Richmnkey",
+     "id": "UCvKFyUH_lsX9olx05NDwqpw"
+    }
+   ],
+   "album": {
+    "name": "smoky",
+    "id": "MPREb_p4ZZqjo93NB"
+   },
+   "duration": "3:02",
+   "duration_seconds": 182,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/pU9_Xmilbn8HqBbTxel3XhERj7v-4TAyti3tPB9jp25QqOeoo50MFGJ9dVWJuhnvpEKW-Gz9X8rCcNc=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/pU9_Xmilbn8HqBbTxel3XhERj7v-4TAyti3tPB9jp25QqOeoo50MFGJ9dVWJuhnvpEKW-Gz9X8rCcNc=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "CjMU60FZETY",
+   "title": "The Hollow",
+   "artists": [
+    {
+     "name": "A Perfect Circle",
+     "id": "UCAUB8xZmHho16u6GKlnLhXA"
+    }
+   ],
+   "album": {
+    "name": "Mer De Noms",
+    "id": "MPREb_MWhf2IcLITS"
+   },
+   "duration": "2:59",
+   "duration_seconds": 179,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/anMdwZiFX5wDU8lt3HIH7hOaqxqK__bZ5pBZqI02Ackpit4PvjgWpXswv3k05ortQqQUZZWzFL-V6IP7=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/anMdwZiFX5wDU8lt3HIH7hOaqxqK__bZ5pBZqI02Ackpit4PvjgWpXswv3k05ortQqQUZZWzFL-V6IP7=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "OvALVJ8cpVk",
+   "title": "Insecure",
+   "artists": [
+    {
+     "name": "Sevendust",
+     "id": "UCQ9OsAvXM3OoI4bNmbVEq1Q"
+    }
+   ],
+   "album": {
+    "name": "Home",
+    "id": "MPREb_SgkdiDigVFO"
+   },
+   "duration": "1:02",
+   "duration_seconds": 62,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/nGUZjsVsRsZJw1GKgShsh7eh9LmYJ5beGNcy4oFKxFdbDAfBtJdpraek5oEWl3Cp35mti5jNiIxapZxj5A=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/nGUZjsVsRsZJw1GKgShsh7eh9LmYJ5beGNcy4oFKxFdbDAfBtJdpraek5oEWl3Cp35mti5jNiIxapZxj5A=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "nUCodt4zVw4",
+   "title": "Roots Bloody Roots",
+   "artists": [
+    {
+     "name": "Sepultura",
+     "id": "UCZDm-NPbTrtTGa69EC2dFGw"
+    }
+   ],
+   "album": {
+    "name": "Roots (Expanded Edition)",
+    "id": "MPREb_nEXPRRfZhaA"
+   },
+   "duration": "3:33",
+   "duration_seconds": 213,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/ywfJ-ymeYuHX-MgfkZ8wmuFcNpbxEGlKP8RWiPn2_1vcP0x9tsDbnCRbdCl82FJ82WvqCYPhdVqTwNOj=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/ywfJ-ymeYuHX-MgfkZ8wmuFcNpbxEGlKP8RWiPn2_1vcP0x9tsDbnCRbdCl82FJ82WvqCYPhdVqTwNOj=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "-cid1qHuy_U",
+   "title": "Chop Suey!",
+   "artists": [
+    {
+     "name": "System Of A Down",
+     "id": "UCDJftX2zx_UT_QSnBGIF96w"
+    }
+   ],
+   "album": {
+    "name": "Chop Suey!",
+    "id": "MPREb_hscoNGfCKJW"
+   },
+   "duration": "3:31",
+   "duration_seconds": 211,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/9ExAIaDGPwcTGNSbtA8vRnUJGgO1I_8IaEmf1WDKpz7-RDLpWjXfmfn9wt6jJ5M23POPK2-lHdHUw5bz=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/9ExAIaDGPwcTGNSbtA8vRnUJGgO1I_8IaEmf1WDKpz7-RDLpWjXfmfn9wt6jJ5M23POPK2-lHdHUw5bz=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "tuIi5449mgo",
+   "title": "Closet",
+   "artists": [
+    {
+     "name": "Fleshwater",
+     "id": "UC7JiIn2zpFHy_-VFh0ut6Tw"
+    }
+   ],
+   "album": {
+    "name": "We're Not Here to Be Loved",
+    "id": "MPREb_ZbZWh059YQu"
+   },
+   "duration": "2:03",
+   "duration_seconds": 123,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/pv-FsW0K0SuCVyGOydic5qr7mXmycusuIB59TK7vw3OwQkyWl9VQjZqcWdP_8Gd0Lo_CWby8LLZr74Iw=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/pv-FsW0K0SuCVyGOydic5qr7mXmycusuIB59TK7vw3OwQkyWl9VQjZqcWdP_8Gd0Lo_CWby8LLZr74Iw=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "Xabbms3DQsE",
+   "title": "Drunk in Paris",
+   "artists": [
+    {
+     "name": "Type O Negative",
+     "id": "UCQoU8LdqW0z9M7VqOGTM8_g"
+    }
+   ],
+   "album": {
+    "name": "Life Is Killing Me",
+    "id": "MPREb_R9tFa28Afl8"
+   },
+   "duration": "1:28",
+   "duration_seconds": 88,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/FU0fayanBS2CDpS6W2puTtvgQ6iX-9NlIAr6rYh1xOKnILn2FRVMiEOQuuACAMFIIBu3ITltr9JOUD-4=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/FU0fayanBS2CDpS6W2puTtvgQ6iX-9NlIAr6rYh1xOKnILn2FRVMiEOQuuACAMFIIBu3ITltr9JOUD-4=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "94t-YtxulOk",
+   "title": "Are You The One",
+   "artists": [
+    {
+     "name": "Basement",
+     "id": "UC7Ccjp1JYTpIcTRdM1EpgFw"
+    }
+   ],
+   "album": {
+    "name": "Be Here Now / Are You The One",
+    "id": "MPREb_PZMd2lI55t4"
+   },
+   "duration": "3:01",
+   "duration_seconds": 181,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/0WE-io12Lbnogn9ALPp21M80l8Pcz3ygEpQBpJefDeqbDcU2lZkDrudXX_nLvnQWIVL_m4p48xsR72M=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/0WE-io12Lbnogn9ALPp21M80l8Pcz3ygEpQBpJefDeqbDcU2lZkDrudXX_nLvnQWIVL_m4p48xsR72M=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "LaTnTGErBao",
+   "title": "Undine",
+   "artists": [
+    {
+     "name": "Druidess",
+     "id": "UC3pxcUKD7KMGwHWsHEyDVQg"
+    }
+   ],
+   "album": {
+    "name": "The Product Of My Love",
+    "id": "MPREb_XKcFz4uQSIK"
+   },
+   "duration": "3:20",
+   "duration_seconds": 200,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/bSrzQWzvE7zZZSHDZVgJF1filSl6kK4uCmL_rEdPzubZe4rfaY0QwwVz0bP7dIon7Ar8lmwoEqGB8KY=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/bSrzQWzvE7zZZSHDZVgJF1filSl6kK4uCmL_rEdPzubZe4rfaY0QwwVz0bP7dIon7Ar8lmwoEqGB8KY=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "SQ0tHSMfirc",
+   "title": "tower of memories",
+   "artists": [
+    {
+     "name": "ivri",
+     "id": "UC2rRJEe_R447OuoW_PfYpow"
+    }
+   ],
+   "album": {
+    "name": "tower of memories",
+    "id": "MPREb_8P7bQtmib6D"
+   },
+   "duration": "3:29",
+   "duration_seconds": 209,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/Ks1qoIdePuQklGXpfwkIR_oBsqbmMH3jeQkYEEq4xv-AOrivel5HewLnuPSnLvILSok_c_UxUSFYIwk=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/Ks1qoIdePuQklGXpfwkIR_oBsqbmMH3jeQkYEEq4xv-AOrivel5HewLnuPSnLvILSok_c_UxUSFYIwk=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "RqcZYhZXqrs",
+   "title": "Vermilion, Pt. 2",
+   "artists": [
+    {
+     "name": "Slipknot",
+     "id": "UCh9xZWuDWSMeedunotdYYrQ"
+    }
+   ],
+   "album": {
+    "name": "Vol. 3: The Subliminal Verses (Special Edition)",
+    "id": "MPREb_JIeBuqZHdWY"
+   },
+   "duration": "3:45",
+   "duration_seconds": 225,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/NcBCPN1E4DVzkJ6qHmV-KXdxEBYNmvrGJ9OiwbLNDV-CwKVA9nmlFmwybpWohcbSfLl_BYcXzwhqzdyrEQ=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/NcBCPN1E4DVzkJ6qHmV-KXdxEBYNmvrGJ9OiwbLNDV-CwKVA9nmlFmwybpWohcbSfLl_BYcXzwhqzdyrEQ=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "AvqLaaXD_FY",
+   "title": "Would?",
+   "artists": [
+    {
+     "name": "Opeth",
+     "id": "UCPDNZZQOlPKYnL64i9cCXFA"
+    }
+   ],
+   "album": {
+    "name": "Burden",
+    "id": "MPREb_fO2GPDv7dFC"
+   },
+   "duration": "3:44",
+   "duration_seconds": 224,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/DXqD1SXPviWxhlK2x6JemCh-whHe705te8rMnAvpLUR8PDEfnN2Z9a2-MERzOZ-aHC_C2tejR7LHDBs=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/DXqD1SXPviWxhlK2x6JemCh-whHe705te8rMnAvpLUR8PDEfnN2Z9a2-MERzOZ-aHC_C2tejR7LHDBs=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "p7xAm5AauI8",
+   "title": "Goodbye Goodbye",
+   "artists": [
+    {
+     "name": "Love Letter",
+     "id": "UCCTXV0Lu_tK2pq4qyR8OGMg"
+    }
+   ],
+   "album": {
+    "name": "Goodbye Goodbye",
+    "id": "MPREb_2Q8pcgaCUcA"
+   },
+   "duration": "4:00",
+   "duration_seconds": 240,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/zkFH2CNe1GTH0ShZE91WY6dBcEhncX0_rQl343ZXKwtZpNxOk9ybDhwoYslkHe0uYYJeqJ3Cvw7ZHvK--g=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/zkFH2CNe1GTH0ShZE91WY6dBcEhncX0_rQl343ZXKwtZpNxOk9ybDhwoYslkHe0uYYJeqJ3Cvw7ZHvK--g=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "yt86EOxIgwE",
+   "title": "Street Carp",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": {
+    "name": "White Pony",
+    "id": "MPREb_tdKpHxZ4C9Z"
+   },
+   "duration": "2:42",
+   "duration_seconds": 162,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/XEJt-XhTk5piMoZX9bjWm9davr_AEVPE7RC4kMHLX77jzLjjWhqgDcvqoNLnuTgk2GiOWgU5FoaVJn0=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/XEJt-XhTk5piMoZX9bjWm9davr_AEVPE7RC4kMHLX77jzLjjWhqgDcvqoNLnuTgk2GiOWgU5FoaVJn0=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "l4GA2yu0KdI",
+   "title": "Two-Way Mirror",
+   "artists": [
+    {
+     "name": "Loathe",
+     "id": "UCD6tMQY9eROSWDQ2R0AD-9Q"
+    }
+   ],
+   "album": {
+    "name": "I Let It in and It Took Everything",
+    "id": "MPREb_2uCMYQLoJ4W"
+   },
+   "duration": "5:01",
+   "duration_seconds": 301,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/Yz_sRgGCVrZTstywg5Ce_KUVAGXORPf-L7E8FiRHv7DbDjQk3ScLz-EtHUubAupO5wNfnuDXfjF_oGIC=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/Yz_sRgGCVrZTstywg5Ce_KUVAGXORPf-L7E8FiRHv7DbDjQk3ScLz-EtHUubAupO5wNfnuDXfjF_oGIC=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "4L56DPmFl8w",
+   "title": "Would? (2022 Remaster)",
+   "artists": [
+    {
+     "name": "Alice In Chains",
+     "id": "UCjtMrcJSQnXyE0rGfQlr8MA"
+    }
+   ],
+   "album": {
+    "name": "Dirt (2022 Remaster)",
+    "id": "MPREb_Eb5P5T1be7H"
+   },
+   "duration": "3:27",
+   "duration_seconds": 207,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/kti8-XCFxfy5E4UAWx0pZETjnIgplfH0TT5oUGSJPWGgdfi803OgLQYC-50pgIKAyokveIVSEk7zIY5B=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/kti8-XCFxfy5E4UAWx0pZETjnIgplfH0TT5oUGSJPWGgdfi803OgLQYC-50pgIKAyokveIVSEk7zIY5B=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "kOV2iTeGQik",
+   "title": "Walk",
+   "artists": [
+    {
+     "name": "Pantera",
+     "id": "UCZOWwQaVFO8QxRVVIJBTEZQ"
+    }
+   ],
+   "album": {
+    "name": "Vulgar Display of Power",
+    "id": "MPREb_U2Af1hc6oik"
+   },
+   "duration": "5:16",
+   "duration_seconds": 316,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/xfX88ACRutKYFjzHwddX-6ooMR9XVwrGVOUdGGCfIWSLWox0H5stlwtl1Hwx_Y7tbMuMiIIAu-GO_FE=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/xfX88ACRutKYFjzHwddX-6ooMR9XVwrGVOUdGGCfIWSLWox0H5stlwtl1Hwx_Y7tbMuMiIIAu-GO_FE=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "GV9JgCtE050",
+   "title": "Rocket Skates",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": {
+    "name": "Diamond Eyes (Deluxe)",
+    "id": "MPREb_MsZ2gJ0BNyJ"
+   },
+   "duration": "4:15",
+   "duration_seconds": 255,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/XaO7I3sve5Yg2CqU80NRr_8KLSheMaULVGBSrR29v_dN_j8EWIc8XmfAfZrxXsMCbYX4DhCmGY42wCvr=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/XaO7I3sve5Yg2CqU80NRr_8KLSheMaULVGBSrR29v_dN_j8EWIc8XmfAfZrxXsMCbYX4DhCmGY42wCvr=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "49FB9hhoO6c",
+   "title": "Where Is My Mind?",
+   "artists": [
+    {
+     "name": "Pixies",
+     "id": "UCRt5ckI8kNVMFr-jyj1IIVg"
+    }
+   ],
+   "album": {
+    "name": "Death to the Pixies",
+    "id": "MPREb_FphDKHWtHqG"
+   },
+   "duration": "3:50",
+   "duration_seconds": 230,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/ZiF_AcuCXGbg1pSLGVcqC077ZVuxWhVUW3l1e4W6lcYiD1rVgufO5Fzf7C6Gh33ynw-9CJmjryVnR7Fz=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/ZiF_AcuCXGbg1pSLGVcqC077ZVuxWhVUW3l1e4W6lcYiD1rVgufO5Fzf7C6Gh33ynw-9CJmjryVnR7Fz=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "zTavGZSFnzs",
+   "title": "Speechless",
+   "artists": [
+    {
+     "name": "Helmet",
+     "id": "UCTbjXi35cqnD6jB7fTh5xMw"
+    }
+   ],
+   "album": {
+    "name": "Betty",
+    "id": "MPREb_J9yUlTDJ9P8"
+   },
+   "duration": "2:59",
+   "duration_seconds": 179,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/VVNhIF268JmBwpgRpWQjDvrm_P8p_wMWCAOadwb2z2QtujgPHDixyVy40NtujwBokRKQP12w1xL8w5uN=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/VVNhIF268JmBwpgRpWQjDvrm_P8p_wMWCAOadwb2z2QtujgPHDixyVy40NtujwBokRKQP12w1xL8w5uN=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "jaK5wj-rBFw",
+   "title": "feel your heart",
+   "artists": [
+    {
+     "name": "pinkwoodz",
+     "id": "UCa2EJqMbkTtko2Q47USH5kA"
+    },
+    {
+     "name": "kyszenn",
+     "id": "UCoBjLAwwqllmUFelbzHUhmg"
+    }
+   ],
+   "album": {
+    "name": "feel your heart",
+    "id": "MPREb_iCUlNlqn4bH"
+   },
+   "duration": "2:43",
+   "duration_seconds": 163,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/SnX1H7-Pfnet5idj4jn14MfooV0z4O9zsO3nDJ8iQ7yl1JGjuGM-UUnro1YwH66bTFv6NvxhIgmKMKui=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/SnX1H7-Pfnet5idj4jn14MfooV0z4O9zsO3nDJ8iQ7yl1JGjuGM-UUnro1YwH66bTFv6NvxhIgmKMKui=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  },
+  {
+   "videoId": "euD6xCd2TRM",
+   "title": "Rivière",
+   "artists": [
+    {
+     "name": "Deftones",
+     "id": "UCXQtyZ6gWbOYR5B8Sc2sr3g"
+    }
+   ],
+   "album": {
+    "name": "Saturday Night Wrist",
+    "id": "MPREb_ZeXQtMnnaDv"
+   },
+   "duration": "3:46",
+   "duration_seconds": 226,
+   "thumbnails": [
+    {
+     "url": "https://yt3.googleusercontent.com/TOBgRvdH0szlTWlLMr5krn9lpO7XwmqlcoYflg4YQlLsEWH-CxREc-WTH1vw9oqsyj7zrlA0fSKkDZw=w60-h60-l90-rj",
+     "width": 60,
+     "height": 60
+    },
+    {
+     "url": "https://yt3.googleusercontent.com/TOBgRvdH0szlTWlLMr5krn9lpO7XwmqlcoYflg4YQlLsEWH-CxREc-WTH1vw9oqsyj7zrlA0fSKkDZw=w120-h120-l90-rj",
+     "width": 120,
+     "height": 120
+    }
+   ],
+   "videoType": "MUSIC_VIDEO_TYPE_ATV",
+   "isAvailable": true
+  }
+ ],
+ "_fixture_note": "recorte de una playlist real: 40 de 123 pistas; trackCount conserva el valor real"
+}

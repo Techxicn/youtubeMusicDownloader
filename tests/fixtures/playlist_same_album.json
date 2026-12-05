@@ -1,0 +1,518 @@
+{
+ "id": "PLsamealbum",
+ "title": "Mismo álbum",
+ "trackCount": 30,
+ "tracks": [
+  {
+   "videoId": "same0000000",
+   "title": "hellboy",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:58",
+   "duration_seconds": 178,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 1
+  },
+  {
+   "videoId": "same0000001",
+   "title": "drive by (feat. Xavier Wulf)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:56",
+   "duration_seconds": 176,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 2
+  },
+  {
+   "videoId": "same0000002",
+   "title": "OMFG",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:18",
+   "duration_seconds": 198,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 3
+  },
+  {
+   "videoId": "same0000003",
+   "title": "the song they played (when i crashed into the wall) (feat. Lil Tracy)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:16",
+   "duration_seconds": 136,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 4
+  },
+  {
+   "videoId": "same0000004",
+   "title": "fucked up",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:37",
+   "duration_seconds": 157,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 5
+  },
+  {
+   "videoId": "same0000005",
+   "title": "cobain (feat. Lil Tracy)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:31",
+   "duration_seconds": 151,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 6
+  },
+  {
+   "videoId": "same0000006",
+   "title": "gucci mane",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:19",
+   "duration_seconds": 139,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 7
+  },
+  {
+   "videoId": "same0000007",
+   "title": "interlude",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:20",
+   "duration_seconds": 200,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 8
+  },
+  {
+   "videoId": "same0000008",
+   "title": "worlds away",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:07",
+   "duration_seconds": 127,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 9
+  },
+  {
+   "videoId": "same0000009",
+   "title": "red drop shawty (feat. KirbLaGoop)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:46",
+   "duration_seconds": 166,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 10
+  },
+  {
+   "videoId": "same0000010",
+   "title": "girls (feat. Horse Head)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "4:01",
+   "duration_seconds": 241,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 11
+  },
+  {
+   "videoId": "same0000011",
+   "title": "nose ring",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:50",
+   "duration_seconds": 170,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 12
+  },
+  {
+   "videoId": "same0000012",
+   "title": "we think too much",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:19",
+   "duration_seconds": 199,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 13
+  },
+  {
+   "videoId": "same0000013",
+   "title": "the last thing i wanna do",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:28",
+   "duration_seconds": 148,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 14
+  },
+  {
+   "videoId": "same0000014",
+   "title": "walk away as the door slams (feat. Lil Tracy)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:41",
+   "duration_seconds": 161,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 15
+  },
+  {
+   "videoId": "same0000015",
+   "title": "move on, be strong",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:02",
+   "duration_seconds": 122,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 16
+  },
+  {
+   "videoId": "same0000016",
+   "title": "hellboy",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:58",
+   "duration_seconds": 178,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 17
+  },
+  {
+   "videoId": "same0000017",
+   "title": "drive by (feat. Xavier Wulf)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:56",
+   "duration_seconds": 176,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 18
+  },
+  {
+   "videoId": "same0000018",
+   "title": "OMFG",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:18",
+   "duration_seconds": 198,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 19
+  },
+  {
+   "videoId": "same0000019",
+   "title": "the song they played (when i crashed into the wall) (feat. Lil Tracy)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:16",
+   "duration_seconds": 136,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 20
+  },
+  {
+   "videoId": "same0000020",
+   "title": "fucked up",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:37",
+   "duration_seconds": 157,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 21
+  },
+  {
+   "videoId": "same0000021",
+   "title": "cobain (feat. Lil Tracy)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:31",
+   "duration_seconds": 151,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 22
+  },
+  {
+   "videoId": "same0000022",
+   "title": "gucci mane",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:19",
+   "duration_seconds": 139,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 23
+  },
+  {
+   "videoId": "same0000023",
+   "title": "interlude",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:20",
+   "duration_seconds": 200,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 24
+  },
+  {
+   "videoId": "same0000024",
+   "title": "worlds away",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:07",
+   "duration_seconds": 127,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 25
+  },
+  {
+   "videoId": "same0000025",
+   "title": "red drop shawty (feat. KirbLaGoop)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:46",
+   "duration_seconds": 166,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 26
+  },
+  {
+   "videoId": "same0000026",
+   "title": "girls (feat. Horse Head)",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "4:01",
+   "duration_seconds": 241,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 27
+  },
+  {
+   "videoId": "same0000027",
+   "title": "nose ring",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:50",
+   "duration_seconds": 170,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 28
+  },
+  {
+   "videoId": "same0000028",
+   "title": "we think too much",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "3:19",
+   "duration_seconds": 199,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 29
+  },
+  {
+   "videoId": "same0000029",
+   "title": "the last thing i wanna do",
+   "artists": [
+    {
+     "name": "Lil Peep",
+     "id": "UCxcyWcW0kZFGRyetDHr3UuA"
+    }
+   ],
+   "album": "HELLBOY",
+   "duration": "2:28",
+   "duration_seconds": 148,
+   "thumbnails": null,
+   "videoType": "MUSIC_VIDEO_TYPE_OMV",
+   "isAvailable": true,
+   "trackNumber": 30
+  }
+ ],
+ "_fixture_note": "30 pistas sintéticas con metadatos reales de un mismo álbum (caché de enriquecimiento)"
+}

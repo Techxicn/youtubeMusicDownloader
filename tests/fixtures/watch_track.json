@@ -1,0 +1,56 @@
+{
+ "tracks": [
+  {
+   "videoId": "GaEG7K2xs6o",
+   "title": "Mi Deseo",
+   "artists": [
+    {
+     "name": "Paco Amoroso",
+     "id": "UCxuCGHaBDACUmz9Yq0sv2Nw"
+    }
+   ],
+   "album": {
+    "name": "Mi Deseo/Las Vegas Strip",
+    "id": "MPREb_Pg1XjR0xKOq"
+   },
+   "year": "2020",
+   "length": "2:56",
+   "videoType": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "videoId": "Yz91CpCX84o",
+   "title": "FATAL",
+   "artists": [
+    {
+     "name": "Paco Amoroso",
+     "id": "UCxuCGHaBDACUmz9Yq0sv2Nw"
+    }
+   ],
+   "album": {
+    "name": "FATAL",
+    "id": "MPREb_TzssEjYmyGK"
+   },
+   "year": "2020",
+   "length": "2:34",
+   "videoType": "MUSIC_VIDEO_TYPE_ATV"
+  },
+  {
+   "videoId": "1N26te5iEKM",
+   "title": "RE FORRO",
+   "artists": [
+    {
+     "name": "CA7RIEL & Paco Amoroso",
+     "id": "UCxagpCJmcvQ_MiVlDECy7yw"
+    }
+   ],
+   "album": {
+    "name": "PAPOTA",
+    "id": "MPREb_qPe3A1oT35Q"
+   },
+   "year": "2025",
+   "length": "3:06",
+   "videoType": "MUSIC_VIDEO_TYPE_ATV"
+  }
+ ],
+ "playlistId": "RDAMVMGaEG7K2xs6o"
+}
