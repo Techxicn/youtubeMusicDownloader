@@ -186,10 +186,30 @@ class TestDownloadOne:
         assert len(tagger.calls) == 1
         assert covers.calls == ["https://example.invalid/cover=w1200-h1200-l90-rj"]
 
-    def test_workdir_is_cleaned_up(self, service: Any) -> None:
-        svc, downloader, _tagger, _covers = service
+    def test_workdir_and_tmp_root_are_cleaned_up(self, service: Any, music_dir: Path) -> None:
+        svc, _downloader, _tagger, _covers = service
         svc.download_one("dQw4w9WgXcQ")
-        assert not downloader.workdir_for("dQw4w9WgXcQ").exists()
+        assert not (music_dir / ".ytm-dl-tmp").exists()
+
+    def test_singles_folder_gets_no_album_cover(
+        self, memory_db: sqlite3.Connection, music_dir: Path
+    ) -> None:
+        svc = DownloadService(
+            memory_db,
+            Config(music_dir=music_dir),
+            downloader=FakeDownloader(music_dir=music_dir),  # type: ignore[arg-type]
+            covers=FakeCovers(),  # type: ignore[arg-type]
+            tagger=FakeTagger(),  # type: ignore[arg-type]
+        )
+        TrackRepository(memory_db).insert(make_track(album=None, album_artist=None, year=None))
+
+        outcome = svc.download_one("dQw4w9WgXcQ")
+
+        assert outcome.path is not None
+        assert outcome.path.parent.name == "Sencillos"
+        assert outcome.has_cover is True  # incrustada en el archivo
+        assert outcome.album_cover_path is None
+        assert not (outcome.path.parent / "cover.jpg").exists()
 
     def test_done_track_is_skipped(self, service: Any) -> None:
         svc, downloader, _tagger, _covers = service

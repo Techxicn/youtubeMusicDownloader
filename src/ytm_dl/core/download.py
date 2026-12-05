@@ -11,6 +11,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -19,9 +20,14 @@ from typing import Final
 
 from ytm_dl.config import Config
 from ytm_dl.core.cover import CoverFetcher, save_album_cover
-from ytm_dl.core.downloader import AudioDownload, Downloader
+from ytm_dl.core.downloader import (
+    AudioDownload,
+    Downloader,
+    remove_empty_tmp_root,
+    tmp_root,
+)
 from ytm_dl.core.errors import DownloadError, PermanentDownloadError, TaggerError
-from ytm_dl.core.paths import build_path, unique_path
+from ytm_dl.core.paths import ALBUM_FALLBACK, build_path, unique_path
 from ytm_dl.core.tagger import TagResult, tag_file
 from ytm_dl.db.repositories import TrackRepository
 from ytm_dl.logging_setup import get_logger
@@ -174,7 +180,7 @@ class DownloadService:
             )
 
         self.tracks.update_status(video_id, TrackStatus.DOWNLOADING, when=self._now())
-        workdir = self.downloader.workdir_for(video_id)
+        workdir = self._workdir(config, video_id)
         try:
             audio = self.downloader.download(
                 target.video_id,
@@ -188,6 +194,14 @@ class DownloadService:
             raise
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
+            remove_empty_tmp_root(Path(config.music_dir))
+
+    @staticmethod
+    def _workdir(config: Config, video_id: str) -> Path:
+        """Temporal junto al destino efectivo (mismo sistema de archivos)."""
+        return tmp_root(Path(config.music_dir)) / (
+            f"{video_id}-{os.getpid()}-{threading.get_ident()}"
+        )
 
     # ------------------------------------------------------------- interno
     def _finish(
@@ -218,7 +232,11 @@ class DownloadService:
         tag_result = self._tag(audio.path, track, cover=cover)
 
         final_path.parent.mkdir(parents=True, exist_ok=True)
-        album_cover = save_album_cover(cover, final_path.parent) if cover else None
+        # `Sencillos` mezcla canciones sin álbum: un cover.jpg compartido mostraría
+        # la portada de otra pista. Ahí solo vale la portada incrustada.
+        album_cover = None
+        if cover and final_path.parent.name != ALBUM_FALLBACK:
+            album_cover = save_album_cover(cover, final_path.parent)
 
         self._mover(audio.path, final_path)
 

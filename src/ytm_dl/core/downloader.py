@@ -11,10 +11,13 @@ fase 4.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import os
+import shutil
 import subprocess
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -322,6 +325,45 @@ def _shorten(message: str, limit: int = 300) -> str:
     return one_line if len(one_line) <= limit else one_line[: limit - 1] + "…"
 
 
+def tmp_root(music_dir: Path) -> Path:
+    """Carpeta de trabajo de las descargas (mismo sistema de archivos que destino)."""
+    return Path(music_dir) / TMP_DIR_NAME
+
+
+def cleanup_tmp(music_dir: Path) -> int:
+    """Borra restos huérfanos **solo dentro** de `.ytm-dl-tmp` y la carpeta si queda vacía.
+
+    Devuelve cuántas entradas se eliminaron. La cola lo llama al arrancar (con el
+    bloqueo de instancia única tomado, así que nada de esto está en uso).
+    """
+    root = tmp_root(music_dir)
+    if not root.exists():
+        return 0
+    removed = 0
+    with contextlib.suppress(OSError):
+        for entry in root.iterdir():
+            try:
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink()
+                removed += 1
+            except OSError as exc:  # pragma: no cover - permisos raros
+                log.warning("No se pudo limpiar %s: %s", entry, exc)
+    with contextlib.suppress(OSError):
+        if not any(root.iterdir()):
+            root.rmdir()
+    return removed
+
+
+def remove_empty_tmp_root(music_dir: Path) -> None:
+    """Elimina `.ytm-dl-tmp` si ya no queda nada dentro."""
+    root = tmp_root(music_dir)
+    with contextlib.suppress(OSError):
+        if root.exists() and not any(root.iterdir()):
+            root.rmdir()
+
+
 class Downloader:
     """Baja, remuxea y verifica el audio de una pista en su directorio temporal."""
 
@@ -347,8 +389,8 @@ class Downloader:
         self._run = run
 
     def workdir_for(self, video_id: str) -> Path:
-        """Directorio temporal dentro de `music_dir` (mismo sistema de archivos)."""
-        return self.music_dir / TMP_DIR_NAME / f"{video_id}-{os.getpid()}"
+        """Directorio temporal propio de esta tarea (hilo y proceso incluidos)."""
+        return tmp_root(self.music_dir) / f"{video_id}-{os.getpid()}-{threading.get_ident()}"
 
     def download(
         self,
@@ -442,12 +484,16 @@ class Downloader:
 
 __all__ = [
     "DURATION_TOLERANCE_S",
+    "TMP_DIR_NAME",
     "AudioDownload",
     "Downloader",
     "MediaInfo",
     "RawDownload",
     "YtDlpClient",
     "classify_download_error",
+    "cleanup_tmp",
     "probe_media",
+    "remove_empty_tmp_root",
     "remux_to_ogg",
+    "tmp_root",
 ]

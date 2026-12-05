@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -350,12 +351,35 @@ class TestDownloader:
         with pytest.raises(PermanentDownloadError, match="formato de audio no soportado"):
             downloader.download("x", audio_format="mp3")
 
+    def test_cleanup_tmp_removes_orphans_only_inside(self, music_dir: Path) -> None:
+        from ytm_dl.core.downloader import cleanup_tmp, tmp_root
+
+        root = tmp_root(music_dir)
+        (root / "huerfano-1").mkdir(parents=True)
+        (root / "huerfano-1" / "audio.opus").write_bytes(b"x")
+        (root / "suelto.webm").write_bytes(b"x")
+        outside = music_dir / "importante.opus"
+        outside.write_bytes(b"no tocar")
+
+        assert cleanup_tmp(music_dir) == 2
+        assert not root.exists()
+        assert outside.exists()
+
+    def test_cleanup_tmp_is_idempotent(self, music_dir: Path) -> None:
+        from ytm_dl.core.downloader import cleanup_tmp
+
+        assert cleanup_tmp(music_dir) == 0
+        (music_dir / ".ytm-dl-tmp").mkdir()
+        assert cleanup_tmp(music_dir) == 0
+        assert not (music_dir / ".ytm-dl-tmp").exists()
+
     def test_workdir_lives_inside_music_dir(self, music_dir: Path) -> None:
         downloader = self.make(music_dir, FakeClient())
         workdir = downloader.workdir_for("GaEG7K2xs6o")
 
         assert music_dir in workdir.parents
         assert workdir.parent.name == ".ytm-dl-tmp"
+        assert str(os.getpid()) in workdir.name
 
     def test_explicit_workdir_is_used(self, music_dir: Path, tmp_path: Path) -> None:
         client = FakeClient()
