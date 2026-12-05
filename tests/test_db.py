@@ -139,8 +139,8 @@ class TestMigrations:
 class TestMigrationV2:
     """La migración 2 añade columnas sin perder los datos de una base v1."""
 
-    def test_schema_version_is_two(self) -> None:
-        assert SCHEMA_VERSION == 2
+    def test_schema_version_is_current(self) -> None:
+        assert SCHEMA_VERSION == 3
 
     def test_v1_database_is_upgraded_without_losing_rows(self, tmp_path: Path) -> None:
         path = tmp_path / "v1.db"
@@ -155,7 +155,7 @@ class TestMigrationV2:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [2]
+            assert [migration.version for migration in applied] == [2, 3]
             assert current_version(conn) == SCHEMA_VERSION
 
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
@@ -220,6 +220,76 @@ class TestMigrationV2:
             "MPREb_otro",
         )
         assert stored.video_type == "ATV"
+
+
+class TestMigrationV3:
+    """La migración 3 añade el seguimiento de descarga sin tocar filas existentes."""
+
+    def test_upgrade_from_v2_keeps_rows_and_adds_columns(self, tmp_path: Path) -> None:
+        path = tmp_path / "v2.db"
+        conn = connect(path)
+        try:
+            apply_migrations(conn, MIGRATIONS[:2])
+            assert current_version(conn) == 2
+            conn.execute(
+                "INSERT INTO tracks (video_id, title, album_artist) VALUES (?, ?, ?)",
+                ("v2track", "Canción v2", "Artista"),
+            )
+
+            applied = apply_migrations(conn)
+
+            assert [migration.version for migration in applied] == [3]
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
+            assert {"counterpart_video_id", "downloaded_video_id", "source_note"} <= columns
+
+            row = conn.execute("SELECT * FROM tracks WHERE video_id = 'v2track'").fetchone()
+            assert row["title"] == "Canción v2"
+            assert row["album_artist"] == "Artista"
+            assert row["counterpart_video_id"] is None
+            assert row["downloaded_video_id"] is None
+            assert row["source_note"] is None
+        finally:
+            conn.close()
+
+    def test_download_fields_roundtrip(self, memory_db: sqlite3.Connection) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(
+            Track(
+                video_id="omvtrack123",
+                title="Videoclip",
+                video_type="OMV",
+                counterpart_video_id="atvtrack123",
+                downloaded_video_id="atvtrack123",
+                source_note="OMV: se descargó el audio de la contraparte ATV",
+            )
+        )
+
+        stored = repo.get("omvtrack123")
+        assert stored is not None
+        assert stored.counterpart_video_id == "atvtrack123"
+        assert stored.downloaded_video_id == "atvtrack123"
+        assert stored.source_note and "contraparte" in stored.source_note
+
+    def test_upsert_metadata_updates_counterpart_but_not_download_tracking(
+        self, memory_db: sqlite3.Connection
+    ) -> None:
+        repo = TrackRepository(memory_db)
+        repo.insert(Track(video_id="v3", title="T"))
+        repo.update_status("v3", TrackStatus.DONE, file_path="/música/v3.opus")
+        memory_db.execute(
+            "UPDATE tracks SET downloaded_video_id = 'otro', source_note = 'nota' "
+            "WHERE video_id = 'v3'"
+        )
+
+        repo.upsert_metadata(Track(video_id="v3", title="T", counterpart_video_id="nueva"))
+
+        stored = repo.get("v3")
+        assert stored is not None
+        assert stored.counterpart_video_id == "nueva"
+        assert stored.downloaded_video_id == "otro"
+        assert stored.source_note == "nota"
+        assert stored.status is TrackStatus.DONE
+        assert stored.file_path == "/música/v3.opus"
 
 
 class TestConstraints:

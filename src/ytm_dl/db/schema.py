@@ -103,6 +103,15 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
             "CREATE INDEX IF NOT EXISTS idx_tracks_album_id ON tracks (album_id)",
         ),
     ),
+    Migration(
+        version=3,
+        description="identificador descargado, contraparte ATV y nota de fuente (fase 3)",
+        statements=(
+            "ALTER TABLE tracks ADD COLUMN counterpart_video_id TEXT",
+            "ALTER TABLE tracks ADD COLUMN downloaded_video_id TEXT",
+            "ALTER TABLE tracks ADD COLUMN source_note TEXT",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)

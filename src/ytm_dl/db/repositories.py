@@ -50,6 +50,9 @@ _TRACK_COLUMNS: Final = (
     "track_number",
     "cover_url",
     "video_type",
+    "counterpart_video_id",
+    "downloaded_video_id",
+    "source_note",
     "status",
     "file_path",
     "error_msg",
@@ -85,6 +88,9 @@ def _row_to_track(row: sqlite3.Row) -> Track:
         track_number=row["track_number"],
         cover_url=row["cover_url"],
         video_type=row["video_type"],
+        counterpart_video_id=row["counterpart_video_id"],
+        downloaded_video_id=row["downloaded_video_id"],
+        source_note=row["source_note"],
         status=TrackStatus(row["status"]),
         file_path=row["file_path"],
         error_msg=row["error_msg"],
@@ -143,6 +149,7 @@ class TrackRepository:
                 track_number = excluded.track_number,
                 cover_url    = excluded.cover_url,
                 video_type   = excluded.video_type,
+                counterpart_video_id = excluded.counterpart_video_id,
                 updated_at   = excluded.updated_at
         """
         self._conn.execute(sql, self._track_values(track))
@@ -213,6 +220,9 @@ class TrackRepository:
             track.track_number,
             track.cover_url,
             track.video_type,
+            track.counterpart_video_id,
+            track.downloaded_video_id,
+            track.source_note,
             TrackStatus(track.status).value,
             track.file_path,
             track.error_msg,

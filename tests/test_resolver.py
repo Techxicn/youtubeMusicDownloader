@@ -521,6 +521,27 @@ class TestRadioResolution:
         assert result.stats.album_lookups > 0
 
 
+class TestCounterpart:
+    def test_counterpart_video_id_is_captured(self) -> None:
+        playlist = {
+            "tracks": [
+                {
+                    "videoId": "omv11111111",
+                    "title": "Videoclip oficial",
+                    "videoType": "MUSIC_VIDEO_TYPE_OMV",
+                    "counterpart": {"videoId": "atv22222222", "title": "Audio"},
+                }
+            ]
+        }
+        api = FakeApi(playlist=playlist)
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url("https://music.youtube.com/playlist?list=PLcounterpar"))
+
+        assert result.tracks[0].video_type == "OMV"
+        assert result.tracks[0].counterpart_video_id == "atv22222222"
+
+
 class TestProgress:
     def test_progress_reports_every_track(self) -> None:
         seen: list[tuple[int, int]] = []

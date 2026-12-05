@@ -68,6 +68,9 @@ class Track:
     track_number: int | None = None
     cover_url: str | None = None
     video_type: str | None = None
+    counterpart_video_id: str | None = None
+    downloaded_video_id: str | None = None
+    source_note: str | None = None
     status: TrackStatus = TrackStatus.PENDING
     file_path: str | None = None
     error_msg: str | None = None

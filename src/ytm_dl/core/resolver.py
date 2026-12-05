@@ -465,6 +465,10 @@ class Resolver:
             or parse_duration(entry.get("duration"))
         )
         track_number = entry.get("trackNumber")
+        counterpart = entry.get("counterpart")
+        counterpart_id = (
+            clean_text(counterpart.get("videoId")) if isinstance(counterpart, Mapping) else None
+        )
         return (
             Track(
                 video_id=video_id,
@@ -477,6 +481,7 @@ class Resolver:
                 track_number=int(track_number) if isinstance(track_number, int) else None,
                 cover_url=best_cover_url(entry.get("thumbnails") or entry.get("thumbnail")),
                 video_type=normalize_video_type(entry.get("videoType")),
+                counterpart_video_id=counterpart_id,
             ),
             None,
         )
