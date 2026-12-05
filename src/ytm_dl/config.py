@@ -25,14 +25,22 @@ APP_NAME: Final = "ytm-dl"
 CONFIG_FILENAME: Final = "config.toml"
 DB_FILENAME: Final = "ytm-dl.db"
 
-DEFAULT_FILENAME_TEMPLATE: Final = "{artist}/{album} ({year})/{track:02d} - {title}"
+DEFAULT_FILENAME_TEMPLATE: Final = "{album_artist}/{album} ({year})/{track:02d} - {title}"
 SUPPORTED_AUDIO_FORMATS: Final = ("opus", "m4a")
 MIN_CONCURRENCY: Final = 1
 MAX_CONCURRENCY: Final = 3
 MAX_RETRIES_LIMIT: Final = 10
 
 # Campos de la plantilla de nombres admitidos por la fase 3 (etiquetado).
-TEMPLATE_FIELDS: Final = ("artist", "album", "year", "track", "title", "video_id")
+TEMPLATE_FIELDS: Final = (
+    "album_artist",
+    "artist",
+    "album",
+    "year",
+    "track",
+    "title",
+    "video_id",
+)
 
 # Orden en el que `config show` presenta los valores.
 CONFIG_FIELDS: Final = (
