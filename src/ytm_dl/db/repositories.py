@@ -247,6 +247,37 @@ class SourceRepository:
         )
         return replace(source, id=int(cursor.lastrowid or 0))
 
+    def upsert(self, source: Source) -> Source:
+        """Inserta o actualiza por URL canónica sin tocar `subscribed`.
+
+        Devuelve la fuente con el `id` real de la base.
+        """
+        cursor = self._conn.execute(
+            "INSERT INTO sources (url, type, title, subscribed, target_dir, options_json, "
+            "last_checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (url) DO UPDATE SET "
+            "type = excluded.type, "
+            "title = COALESCE(excluded.title, sources.title), "
+            "target_dir = COALESCE(excluded.target_dir, sources.target_dir), "
+            "updated_at = excluded.updated_at "
+            "RETURNING id",
+            (
+                source.url,
+                SourceType(source.type).value,
+                source.title,
+                int(source.subscribed),
+                source.target_dir,
+                source.options_json,
+                serialize_timestamp(source.last_checked_at) if source.last_checked_at else None,
+                serialize_timestamp(source.created_at),
+                serialize_timestamp(source.updated_at),
+            ),
+        )
+        row = cursor.fetchone()
+        if row is None:  # pragma: no cover - RETURNING siempre devuelve fila aquí
+            raise RepositoryError(f"no se pudo guardar la fuente {source.url!r}")
+        return replace(source, id=int(row[0]))
+
     def get(self, source_id: int) -> Source | None:
         """Fuente por id o `None`."""
         row = self._conn.execute(

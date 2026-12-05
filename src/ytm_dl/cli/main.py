@@ -15,6 +15,7 @@ from ytm_dl import __version__
 from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
 from ytm_dl.cli.db_cmd import cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
+from ytm_dl.cli.resolve_cmd import DEFAULT_RADIO_LIMIT, cmd_resolve, positive_int
 from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
 
@@ -107,6 +108,28 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor", parents=[verbosity], help="diagnostica el entorno"
     )
     doctor_parser.set_defaults(func=cmd_doctor)
+
+    resolve_parser = subparsers.add_parser(
+        "resolve", parents=[verbosity], help="resuelve un enlace en una lista de pistas"
+    )
+    resolve_parser.add_argument("url", help="enlace de YouTube Music")
+    resolve_parser.add_argument(
+        "--save", action="store_true", help="guarda la fuente y las pistas como pendientes"
+    )
+    resolve_parser.add_argument(
+        "--limit",
+        type=positive_int,
+        default=DEFAULT_RADIO_LIMIT,
+        metavar="N",
+        help=f"máximo de pistas para radios (por defecto {DEFAULT_RADIO_LIMIT})",
+    )
+    resolve_parser.add_argument(
+        "--json", action="store_true", help="imprime solo JSON (pensado para la GUI)"
+    )
+    resolve_parser.add_argument(
+        "--no-enrich", action="store_true", help="omite las consultas adicionales de año/álbum"
+    )
+    resolve_parser.set_defaults(func=cmd_resolve)
 
     return parser
 
