@@ -5,13 +5,18 @@ Ninguna prueba toca el HOME real ni requiere red.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
+import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from ytm_dl.db import apply_migrations, connect
 from ytm_dl.models import Track
+
+FFMPEG = shutil.which("ffmpeg")
 
 
 @pytest.fixture
@@ -46,6 +51,36 @@ def memory_db() -> sqlite3.Connection:
     apply_migrations(conn)
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def tiny_audio(tmp_path: Path) -> Callable[..., Path]:
+    """Genera un audio mínimo real con ffmpeg (o salta la prueba sin él)."""
+
+    def make(extension: str = ".opus", *, seconds: float = 1.0) -> Path:
+        if FFMPEG is None:
+            pytest.skip("ffmpeg no está disponible: no se puede generar audio de prueba")
+        target = tmp_path / f"audio{extension}"
+        codec = "libopus" if extension in {".opus", ".ogg"} else "aac"
+        command = [
+            FFMPEG,
+            "-hide_banner",
+            "-nostdin",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=stereo",
+            "-t",
+            str(seconds),
+            "-c:a",
+            codec,
+            str(target),
+        ]
+        subprocess.run(command, check=True, capture_output=True)
+        return target
+
+    return make
 
 
 @pytest.fixture
