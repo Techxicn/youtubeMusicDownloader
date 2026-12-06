@@ -209,8 +209,16 @@ verify_installation() {
 
 initialise() {
   mkdir -p "$HOME/Music/ytm-dl"
-  info "Configuración (no se sobrescribe si ya existe)…"
-  "$VENV/bin/ytm-dl" config init || true
+  local config_file="${XDG_CONFIG_HOME:-$HOME/.config}/ytm-dl/config.toml"
+  if [[ -f "$config_file" ]]; then
+    ok "Configuración existente (se conserva): $config_file"
+  else
+    info "Creando configuración inicial…"
+    if ! "$VENV/bin/ytm-dl" config init; then
+      fail "No se pudo crear $config_file"
+      exit 1
+    fi
+  fi
   info "Base de datos y migraciones (con copia previa si hace falta)…"
   "$VENV/bin/ytm-dl" db init
   info "Integración con el escritorio…"

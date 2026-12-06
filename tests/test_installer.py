@@ -12,6 +12,13 @@ STUB = """#!/bin/sh
 case "$1" in
   --version) echo "ytm-dl 1.0.1-stub"; exit 0 ;;
   gui) echo "GUI OK"; exit 0 ;;
+  config)
+    if [ "$2" = "init" ]; then
+      mkdir -p "$XDG_CONFIG_HOME/ytm-dl"
+      echo "# config de prueba" > "$XDG_CONFIG_HOME/ytm-dl/config.toml"
+    fi
+    exit 0
+    ;;
 esac
 exit 0
 """
@@ -91,6 +98,8 @@ def test_clean_install_path_blocks_and_idempotence(tmp_path: Path) -> None:
 
     second = run_script("install.sh", home)
     assert second.returncode == 0, second.stderr
+    assert "Configuración existente (se conserva)" in second.stdout
+    assert "error:" not in second.stdout
     assert (home / ".bashrc").read_text().count(MARK) == 1
     assert (home / ".profile").read_text().count(MARK) == 1
 
