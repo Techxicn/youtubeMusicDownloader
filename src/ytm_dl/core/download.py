@@ -35,6 +35,7 @@ from ytm_dl.core.jobs import (
     resolve_job_options,
 )
 from ytm_dl.core.paths import ALBUM_FALLBACK, build_path, unique_path
+from ytm_dl.core.playlists import refresh_track
 from ytm_dl.core.tagger import TagResult, tag_file
 from ytm_dl.db.repositories import TrackRepository
 from ytm_dl.logging_setup import get_logger
@@ -325,6 +326,9 @@ class DownloadService:
         log.debug("Descargada %s → %s", track.video_id, final_path)
 
         stored = self.tracks.get(track.video_id) or track
+        # Carpeta de la playlist: el enlace debe apuntar al archivo nuevo
+        # (importante tras `--force` o `library upgrade`).
+        refresh_track(self.conn, stored, self.config, job)
         return DownloadOutcome(
             track=stored,
             target=target,

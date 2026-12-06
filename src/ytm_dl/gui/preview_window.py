@@ -29,12 +29,15 @@ from ytm_dl.gui import strings
 from ytm_dl.gui.adapters import restore_geometry, save_geometry, theme_icon
 from ytm_dl.gui.models import PreviewFilterProxy, PreviewRow, PreviewTableModel
 from ytm_dl.gui.workers import (
+    Task,
     enqueue_task,
     enrich_listing,
     fetch_cover,
+    read_local_cover,
     resolve_listing,
     submit,
 )
+from ytm_dl.models import SourceType
 
 MAX_COVERS = 120
 
@@ -125,6 +128,18 @@ class PreviewWindow(QWidget):
         self.subscribe_check.setEnabled(False)
         layout.addWidget(self.subscribe_check)
 
+        self.playlist_check = QCheckBox(strings.LABEL_PLAYLIST_FOLDER, self)
+        self.playlist_check.setChecked(self.config.playlist_folder != "off")
+        self.playlist_check.setVisible(False)
+        self.playlist_numbering_check = QCheckBox(strings.LABEL_PLAYLIST_NUMBERING, self)
+        self.playlist_numbering_check.setChecked(self.config.playlist_numbering)
+        self.playlist_numbering_check.setVisible(False)
+        playlist_row = QHBoxLayout()
+        playlist_row.addWidget(self.playlist_check)
+        playlist_row.addWidget(self.playlist_numbering_check)
+        playlist_row.addStretch(1)
+        layout.addLayout(playlist_row)
+
         buttons = QHBoxLayout()
         self.select_all_button = QPushButton(strings.BUTTON_SELECT_ALL, self)
         self.select_all_button.clicked.connect(lambda: self.model.set_all_selected(True))
@@ -165,10 +180,23 @@ class PreviewWindow(QWidget):
             for track in result.tracks
         ]
         self.model.load(rows)
+        is_playlist = parsed.type is SourceType.PLAYLIST
+        self.playlist_check.setVisible(is_playlist)
+        self.playlist_numbering_check.setVisible(is_playlist)
         self.subscribe_check.setEnabled(parsed.type in SUBSCRIBABLE_TYPES)
         if parsed.type not in SUBSCRIBABLE_TYPES:
             self.subscribe_check.setChecked(False)
             self.subscribe_check.setToolTip(strings.LABEL_SUBSCRIBE + " (solo playlists y álbumes)")
+        if done_ids and len(done_ids) == len(result.tracks):
+            # Todo descargado: no hay nada que enriquecer; se avisa y se muestran
+            # las portadas ya guardadas en los archivos.
+            self._enriched = True
+            self.progress.setRange(0, 100)
+            self.progress.setValue(100)
+            self.enqueue_button.setEnabled(True)
+            self.status_label.setText(strings.PREVIEW_ALL_DONE)
+            self._load_covers()
+            return
         self._start_enrichment()
 
     def _start_enrichment(self) -> None:
@@ -178,12 +206,15 @@ class PreviewWindow(QWidget):
         self.progress.setRange(0, total)
         self.progress.setValue(0)
         self.status_label.setText(strings.PREVIEW_PHASE_ENRICHING.format(done=0, total=total))
-        task = submit(enrich_listing(self._result.tracks))
+        task = Task(enrich_listing(self._result.tracks))
         self._enrich_task = task
+        # Conectar ANTES de arrancar: si no, las primeras señales se pierden y la
+        # barra se queda en 0 %.
         task.signals.progress.connect(self._on_enrich_progress)
         task.signals.finished.connect(self._on_enriched)
         task.signals.failed.connect(self._on_failed)
         task.signals.cancelled.connect(self._on_cancelled)
+        task.start()
 
     def _on_enrich_progress(self, done: int, total: int) -> None:
         self.progress.setRange(0, total)
@@ -205,6 +236,15 @@ class PreviewWindow(QWidget):
         self._load_covers()
 
     def _load_covers(self) -> None:
+        # Las ya descargadas usan la portada incrustada: no hace falta red.
+        for row in self.model.rows():
+            if not row.already_done or not row.track.file_path:
+                continue
+            task = submit(read_local_cover(row.track.file_path))
+            self._cover_tasks.append(task)
+            task.signals.finished.connect(
+                lambda data, video_id=row.track.video_id: self._on_cover((video_id,), data)
+            )
         queued: dict[str, list[str]] = {}
         for row in self.model.rows():
             url = row.track.cover_url
@@ -261,6 +301,14 @@ class PreviewWindow(QWidget):
                 format=self.format_combo.currentText(),
                 template=self.template_edit.text().strip() or None,
                 target_dir=self.dest_edit.text().strip() or None,
+                playlist_folder=(
+                    self.config.playlist_folder if self.playlist_check.isChecked() else "off"
+                ),
+                playlist_numbering=(
+                    self.playlist_numbering_check.isChecked()
+                    if self.playlist_check.isChecked()
+                    else False
+                ),
             )
         except SubscriptionError as exc:
             QMessageBox.warning(self, strings.ERROR_TITLE, strings.ERROR_SETTINGS.format(error=exc))

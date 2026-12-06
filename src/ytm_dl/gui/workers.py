@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThread, QThreadPool, Signal, Slot
@@ -54,6 +55,10 @@ class Task(QRunnable):
         self._cancel = threading.Event()
         self.setAutoDelete(True)
 
+    def start(self) -> None:
+        """Arranca en el pool; permite conectar señales antes de empezar."""
+        QThreadPool.globalInstance().start(self)
+
     @property
     def cancel_event(self) -> threading.Event:
         return self._cancel
@@ -76,8 +81,22 @@ class Task(QRunnable):
 
 def submit(fn: Callable[[ProgressFn, threading.Event], Any]) -> Task:
     task = Task(fn)
-    QThreadPool.globalInstance().start(task)
+    task.start()
     return task
+
+
+def read_local_cover(path: str) -> Callable[[ProgressFn, threading.Event], Any]:
+    """Portada incrustada en un archivo ya descargado (sin red)."""
+
+    def run(_progress: ProgressFn, _cancel: threading.Event) -> bytes | None:
+        from ytm_dl.core.tagger import read_cover
+
+        try:
+            return read_cover(Path(path))
+        except Exception:  # archivo movido o etiqueta corrupta: sin miniatura
+            return None
+
+    return run
 
 
 # --------------------------------------------------------------------------- #

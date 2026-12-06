@@ -16,7 +16,7 @@ from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
 from ytm_dl.cli.db_cmd import cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
 from ytm_dl.cli.download_cmd import cmd_download
-from ytm_dl.cli.library_cmd import cmd_library_upgrade
+from ytm_dl.cli.library_cmd import cmd_library_playlists, cmd_library_upgrade
 from ytm_dl.cli.queue_cmd import (
     cmd_queue_retry,
     cmd_queue_run,
@@ -30,6 +30,21 @@ from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
 
 PROG: Final = "ytm-dl"
+
+
+def _add_playlist_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--playlist-folder",
+        choices=("off", "hardlink", "copy"),
+        default=None,
+        help="carpeta extra de la playlist: off, hardlink (defecto) o copy",
+    )
+    parser.add_argument(
+        "--playlist-numbering",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="prefijo «001 - » en los nombres de la carpeta de la playlist",
+    )
 
 
 def _add_verbosity(parser: argparse.ArgumentParser, *, default: int | str) -> None:
@@ -157,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     download_parser.add_argument(
         "--template", metavar="T", default=None, help="plantilla de nombres para esta descarga"
     )
+    _add_playlist_flags(download_parser)
     download_parser.add_argument(
         "--force", action="store_true", help="vuelve a descargar aunque ya esté hecha"
     )
@@ -310,6 +326,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--ignore-space", action="store_true", help="no comprobar el espacio libre"
     )
     upgrade_parser.set_defaults(func=cmd_library_upgrade)
+
+    playlists_parser = library_actions.add_parser(
+        "playlists", parents=[verbosity], help="carpetas extra de playlist (enlaces y .m3u8)"
+    )
+    playlists_actions = playlists_parser.add_subparsers(dest="playlists_action", metavar="ACCIÓN")
+    playlists_actions.required = True
+    rebuild_parser = playlists_actions.add_parser(
+        "rebuild", parents=[verbosity], help="crea o repara las carpetas de playlist"
+    )
+    rebuild_parser.add_argument("--source", type=int, default=None, metavar="ID")
+    rebuild_parser.add_argument("--all", action="store_true", help="todas las playlists")
+    rebuild_parser.add_argument(
+        "--mode", choices=("hardlink", "copy"), default=None, help="fuerza el modo"
+    )
+    rebuild_parser.add_argument("--dry-run", action="store_true")
+    rebuild_parser.set_defaults(func=cmd_library_playlists)
 
     gui_parser = subparsers.add_parser(
         "gui", parents=[verbosity], help="abre la interfaz gráfica (necesita PySide6)"

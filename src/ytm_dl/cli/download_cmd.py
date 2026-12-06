@@ -172,6 +172,8 @@ def cmd_download(args: argparse.Namespace) -> int:
                         audio_format=args.format,
                         dest=Path(args.dest).expanduser() if args.dest else None,
                         template=args.template,
+                        playlist_folder=getattr(args, "playlist_folder", None),
+                        playlist_numbering=getattr(args, "playlist_numbering", None),
                         force=args.force,
                         dry_run=args.dry_run,
                     )
@@ -244,6 +246,8 @@ def cmd_download(args: argparse.Namespace) -> int:
                     dest=dest_path,
                     audio_format=args.format,
                     template=args.template,
+                    playlist_folder=getattr(args, "playlist_folder", None),
+                    playlist_numbering=getattr(args, "playlist_numbering", None),
                 )
                 persist_job_options(conn, [track.video_id], resolved, when=utcnow())
 
@@ -288,6 +292,8 @@ def cmd_download(args: argparse.Namespace) -> int:
                     audio_format=args.format,
                     dest=Path(args.dest).expanduser() if args.dest else None,
                     template=args.template,
+                    playlist_folder=getattr(args, "playlist_folder", None),
+                    playlist_numbering=getattr(args, "playlist_numbering", None),
                     force=args.force,
                     dry_run=args.dry_run,
                 )

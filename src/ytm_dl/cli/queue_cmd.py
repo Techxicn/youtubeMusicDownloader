@@ -13,6 +13,7 @@ from typing import Any, Final
 from ytm_dl.cli.observer import CLIObserver
 from ytm_dl.config import Config, ConfigError, db_path, load_config, state_dir
 from ytm_dl.core.locks import AlreadyRunningError, single_instance
+from ytm_dl.core.playlists import copy_extra_by_root
 from ytm_dl.core.queue import (
     QueueController,
     QueueRunner,
@@ -174,8 +175,9 @@ def execute_queue(
 
     groups = repo.pending_roots(str(target_dir))
     free_by_root: dict[str, int] = {}
+    copy_extra = copy_extra_by_root(conn, config)
     for root, count in groups:
-        needed = estimate_required(conn, count)
+        needed = estimate_required(conn, count) + copy_extra.get(str(Path(root)), 0)
         free = free_bytes(Path(root))
         free_by_root[root] = free
         if not ignore_space and not has_room(Path(root), needed):

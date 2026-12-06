@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -110,6 +111,14 @@ class SettingsWindow(QWidget):
         self.format_combo.addItems(("opus", "m4a"))
         form.addRow(strings.SETTINGS_FORMAT, self.format_combo)
 
+        self.playlist_combo = QComboBox(page)
+        for label, value in strings.PLAYLIST_MODE_LABELS:
+            self.playlist_combo.addItem(label, value)
+        form.addRow(strings.SETTINGS_PLAYLIST_FOLDER, self.playlist_combo)
+
+        self.playlist_numbering_check = QCheckBox(strings.SETTINGS_PLAYLIST_NUMBERING, page)
+        form.addRow("", self.playlist_numbering_check)
+
         self.retries_spin = QSpinBox(page)
         self.retries_spin.setRange(0, MAX_RETRIES_LIMIT)
         form.addRow(strings.SETTINGS_RETRIES, self.retries_spin)
@@ -161,6 +170,9 @@ class SettingsWindow(QWidget):
         self.pause_max_spin.setValue(config.pause_max_s)
         self.format_combo.setCurrentText(config.audio_format)
         self.retries_spin.setValue(config.max_retries)
+        index = self.playlist_combo.findData(config.playlist_folder)
+        self.playlist_combo.setCurrentIndex(max(0, index))
+        self.playlist_numbering_check.setChecked(config.playlist_numbering)
         self._update_template_preview()
 
     def collect(self) -> Config:
@@ -173,6 +185,8 @@ class SettingsWindow(QWidget):
             pause_max_s=self.pause_max_spin.value(),
             audio_format=self.format_combo.currentText(),
             max_retries=self.retries_spin.value(),
+            playlist_folder=str(self.playlist_combo.currentData()),
+            playlist_numbering=self.playlist_numbering_check.isChecked(),
         )
 
     def _update_template_preview(self) -> None:

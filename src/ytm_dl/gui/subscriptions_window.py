@@ -7,6 +7,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -63,9 +64,19 @@ class SourceOptionsDialog(QDialog):
         self.template_edit = QLineEdit(self)
         self.template_edit.setText(options.template or "")
 
+        self.playlist_combo = QComboBox(self)
+        for label, value in strings.PLAYLIST_MODE_LABELS:
+            self.playlist_combo.addItem(label, value)
+        index = self.playlist_combo.findData(options.playlist_folder)
+        self.playlist_combo.setCurrentIndex(max(0, index))
+        self.playlist_numbering_check = QCheckBox(strings.SETTINGS_PLAYLIST_NUMBERING, self)
+        self.playlist_numbering_check.setChecked(options.playlist_numbering)
+
         layout.addRow(strings.LABEL_FORMAT, self.format_combo)
         layout.addRow(strings.LABEL_DEST, dest_row)
         layout.addRow(strings.LABEL_TEMPLATE, self.template_edit)
+        layout.addRow(strings.SETTINGS_PLAYLIST_FOLDER, self.playlist_combo)
+        layout.addRow("", self.playlist_numbering_check)
 
         buttons = QHBoxLayout()
         cancel = QPushButton(strings.BUTTON_CANCEL, self)
@@ -87,6 +98,8 @@ class SourceOptionsDialog(QDialog):
             format=self.format_combo.currentText(),
             template=self.template_edit.text().strip() or None,
             target_dir=self.dest_edit.text().strip() or None,
+            playlist_folder=str(self.playlist_combo.currentData()),
+            playlist_numbering=self.playlist_numbering_check.isChecked(),
         )
 
 
@@ -308,10 +321,13 @@ class SubscriptionsWindow(QWidget):
             self.status_label.setText("Selecciona una suscripción.")
             return
         try:
+            options = source.get("options", {}) or {}
             current = SubscriptionOptions(
-                format=source.get("options", {}).get("format", "opus"),
-                template=source.get("options", {}).get("template"),
+                format=options.get("format", "opus"),
+                template=options.get("template"),
                 target_dir=source.get("target_dir"),
+                playlist_folder=options.get("playlist_folder", "hardlink"),
+                playlist_numbering=bool(options.get("playlist_numbering", False)),
             )
         except SubscriptionError:
             current = SubscriptionOptions()

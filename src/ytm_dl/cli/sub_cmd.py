@@ -123,6 +123,12 @@ def cmd_sub_add(args: argparse.Namespace) -> int:
             format=args.format or config.audio_format,
             template=args.template,
             target_dir=str(Path(args.dest).expanduser()) if args.dest else None,
+            playlist_folder=getattr(args, "playlist_folder", None) or config.playlist_folder,
+            playlist_numbering=(
+                config.playlist_numbering
+                if getattr(args, "playlist_numbering", None) is None
+                else args.playlist_numbering
+            ),
         )
     except SubscriptionError as exc:
         print(f"error: {exc}", file=sys.stderr)

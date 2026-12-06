@@ -106,6 +106,9 @@ PREVIEW_HEADERS: Final = (
     "Estado",
 )
 PREVIEW_PHASE_LISTING: Final = "Leyendo la lista…"
+PREVIEW_ALL_DONE: Final = (
+    "Todas las pistas ya están en la biblioteca; se muestran las portadas guardadas."
+)
 PREVIEW_PHASE_ENRICHING: Final = "Completando metadatos… {done}/{total}"
 PREVIEW_PHASE_READY: Final = "Lista preparada: {count} pistas ({selected} seleccionadas)"
 PREVIEW_ALREADY_DOWNLOADED: Final = "Ya descargada"
@@ -117,6 +120,15 @@ BUTTON_ENQUEUE: Final = "Descargar seleccionadas"
 LABEL_FORMAT: Final = "Formato"
 LABEL_DEST: Final = "Carpeta"
 LABEL_TEMPLATE: Final = "Plantilla"
+LABEL_PLAYLIST_FOLDER: Final = "Crear también carpeta de la playlist"
+LABEL_PLAYLIST_NUMBERING: Final = "Numerar los archivos (001 - …)"
+SETTINGS_PLAYLIST_FOLDER: Final = "Carpeta de playlist"
+SETTINGS_PLAYLIST_NUMBERING: Final = "Numerar archivos de la playlist"
+PLAYLIST_MODE_LABELS: Final = (
+    ("Enlace físico (sin espacio extra)", "hardlink"),
+    ("Copia independiente (ocupa el doble)", "copy"),
+    ("Desactivada", "off"),
+)
 LABEL_SUBSCRIBE: Final = "Suscribirme a esta lista"
 BUTTON_BROWSE: Final = "Elegir…"
 PREVIEW_WARNING: Final = "Los metadatos aún se están completando; puedes encolar igualmente."

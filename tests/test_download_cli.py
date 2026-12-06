@@ -68,6 +68,8 @@ class FakeService:
         audio_format: str | None = None,
         dest: Path | None = None,
         template: str | None = None,
+        playlist_folder: str | None = None,
+        playlist_numbering: bool | None = None,
         force: bool = False,
         dry_run: bool = False,
     ) -> DownloadOutcome:
@@ -77,6 +79,8 @@ class FakeService:
                 "audio_format": audio_format,
                 "dest": dest,
                 "template": template,
+                "playlist_folder": playlist_folder,
+                "playlist_numbering": playlist_numbering,
                 "force": force,
                 "dry_run": dry_run,
             }

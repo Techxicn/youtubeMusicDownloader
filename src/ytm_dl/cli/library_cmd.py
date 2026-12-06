@@ -17,6 +17,7 @@ from ytm_dl.core.library import (
     audit_library,
     find_upgrades,
 )
+from ytm_dl.core.playlists import rebuild
 from ytm_dl.db import initialize_database
 from ytm_dl.logging_setup import get_logger
 from ytm_dl.models import utcnow
@@ -127,3 +128,62 @@ def cmd_library_upgrade(args: argparse.Namespace) -> int:
 
 
 __all__ = ["cmd_library_upgrade", "render_audit", "render_report"]
+
+
+def cmd_library_playlists(args: argparse.Namespace) -> int:
+    """`library playlists rebuild`: crea o repara las carpetas de playlist."""
+    try:
+        config = load_config().config
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.source is None and not args.all:
+        print("error: indica --source ID o --all", file=sys.stderr)
+        return 2
+
+    conn, _before, _after = initialize_database(db_path())
+    try:
+        reports = rebuild(
+            conn,
+            config,
+            source_id=args.source,
+            mode=args.mode,
+            dry_run=args.dry_run,
+        )
+        if not reports:
+            print("No hay playlists que requieran carpeta.")
+            return 0
+        total_mib = 0.0
+        for report in reports:
+            header = f"#{report.source_id} {report.title or '(sin título)'} · {report.folder}"
+            print(header)
+            if report.dry_run:
+                print(
+                    f"  {report.linked} enlaces por crear · {report.entries} pistas en el .m3u8"
+                    + (f" · {format_mib(report.bytes_written)}" if report.bytes_written else "")
+                )
+            else:
+                print(
+                    f"  enlaces nuevos: {report.linked} · copias: {report.copied} · "
+                    f"reparados: {report.repaired} · sin cambios: {report.unchanged}"
+                )
+            if report.m3u8 is not None:
+                print(f"  lista: {report.m3u8.name} ({report.entries} entradas)")
+            if report.missing:
+                print(f"  aviso: {report.missing} pistas sin archivo (no se enlazan)")
+            for problem in report.skipped[:5]:
+                print(f"  aviso: {problem}")
+            total_mib += report.bytes_written / (1024 * 1024)
+        if args.dry_run:
+            print(
+                f"\nSimulación (--dry-run): {total_mib:.1f} MiB adicionales. No se ha creado nada."
+            )
+        else:
+            print(f"\nCarpetas de playlist listas · {total_mib:.1f} MiB copiados.")
+        return 0
+    finally:
+        conn.close()
+
+
+def format_mib(value: int) -> str:
+    return f"{value / (1024 * 1024):.1f} MiB"
