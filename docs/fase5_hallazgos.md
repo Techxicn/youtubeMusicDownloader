@@ -166,16 +166,34 @@ tiene opciones corruptas, se avisa y se usan las globales.
   `sub add --download-now`, `sync --yes`/`sync accept`); los flags explícitos de
   la CLI (`--format`, `--dest`) siguen ganando.
 
-## 7. Extremo a extremo (pendiente de la playlist del usuario)
+## 7. Extremo a extremo (playlist «TikTok Songs», del usuario)
 
-Pasos a ejecutar cuando el usuario dé el enlace:
-
-1. `ytm-dl sub add <url>` con línea base de 5 pistas.
-2. `ytm-dl download <url> --concurrency 2` (descarga las 5).
-3. El usuario añade 2 y quita 1.
-4. `ytm-dl sync` sin TTY ⇒ código **10**, 2 sugerencias, 1 desaparecida.
-5. `ytm-dl sync accept --all` ⇒ descarga solo las 2 nuevas con las opciones de
-   la suscripción; el archivo de la quitada sigue en disco.
+1. `sub add` → línea base de **5 pistas** (fuente #15) en 5,1 s.
+2. `download <url> --concurrency 2` → 5/5 descargadas, 21,2 MiB, 16 s,
+   0 errores (rutas con álbum y número de pista correctos).
+3. El usuario **quita** «Todo Y Nada» (Luis Miguel) y **añade 3**: dos nuevas y
+   una que creía tener en la biblioteca («Ya Lo Sé Que Tú Te Vas», Juan Gabriel).
+4. `sync` sin TTY (7,4 s) ⇒ **código 10**:
+   ```
+   «TikTok Songs» [playlist] · 7 pistas · 3.1 s
+     + Alejandro Sanz — Amiga mía  [Más, 1997] 4:51 · nueva
+     + Los Vaguens — Lo Que Soy  [Club De Oro, 2025] 2:42 · nueva
+     + Juan Gabriel — Ya Lo Sé Que Tú Te Vas  [Cosas De Enamorados, 1982] 3:43 · nueva
+     − 1 ya no están en la lista (se marcan, no se borra ningún archivo)
+         Luis Miguel — Todo Y Nada
+   ```
+   La tercera canción **no estaba realmente en la biblioteca**: en `tracks` solo
+   existe la fila recién sugerida (mismo título y artista, ningún otro
+   `video_id`), así que se clasificó como nueva. El caso «ya en biblioteca» está
+   cubierto por pruebas y por la simulación de la sección 5.2.
+5. `sync accept --all` → descarga las **3** (9 s, 11,8 MiB), con las opciones de
+   la suscripción; sugerencias a 0.
+6. Comprobado después:
+   * 7 pistas presentes, todas `done` y con su archivo.
+   * «Todo Y Nada» sigue `done`, **marcada como retirada** y su `.opus` sigue en
+     disco (3,73 MiB) junto a su `cover.jpg`.
+   * `sync` de nuevo ⇒ código 0, sin novedades (idempotente).
+   * `sub list`: 7 pistas · 7 hechas · 0 pendientes · 0 error.
 
 ## 8. Hallazgos para las fases siguientes
 
