@@ -5,7 +5,7 @@ Herramienta personal de escritorio para Linux (Fedora) que descarga música de
 etiquetas y portada incrustadas, cola persistente, suscripciones con detección
 de novedades y una GUI nativa opcional.
 
-Versión **1.0.1**. Todo el contenido es público: no hay autenticación, cookies
+Versión **1.0.2**. Todo el contenido es público: no hay autenticación, cookies
 ni soporte para listas privadas.
 
 ## Qué hace
@@ -65,7 +65,8 @@ Comprobación de la GUI sin abrir ventana:
 
 ```bash
 ytm-dl gui --check      # Qt en offscreen; 0 o el error real
-ytm-dl doctor           # incluye ejecutable en uso, Python, editable y duplicados
+ytm-dl doctor           # ejecutable/Python/editable, duplicados y runtime JS
+                        # con PATH mínimo (avisa si solo existe vía nvm/volta/asdf)
 ```
 
 ### Actualizar
@@ -271,13 +272,13 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,gui]"
 pytest                 # sin red
 pytest -m network      # descargas reales (lento)
-ruff check src tests tools && ruff format --check src tests tools
+bash scripts/release-check.sh        # versión, ruff, shellcheck, suite y red
 ```
 
 Reglas del proyecto: `core/` y `db/` no importan `gui/` ni `cli/`; la CLI
 funciona sin PySide6; nada de lógica de negocio en la GUI.
 
-## Limitaciones conocidas (1.0.1)
+## Limitaciones conocidas (1.0.2)
 
 * **Restricción de edad**: algunas pistas exigen sesión; sin autenticación
   quedan en `error` («Sign in to confirm your age»). No hay solución dentro del

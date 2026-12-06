@@ -1,5 +1,20 @@
 # ytm-dl — historial
 
+## 1.0.2 (2026-12-06)
+
+Pulido de instalación y del runtime de JavaScript.
+
+- `install.sh` distingue la configuración existente: «✔ Configuración existente
+  (se conserva)» en vez de un «error:» engañoso al repetir la instalación.
+- `doctor` comprueba el runtime JS con un **PATH mínimo**
+  (`/usr/local/bin:/usr/bin:/bin`). Si node/deno solo existe por nvm/volta/asdf,
+  marca ⚠ y explica que las sesiones gráficas y systemd no cargan ese PATH,
+  sugiriendo `sudo dnf install nodejs`.
+- yt-dlp recibe la **ruta absoluta** del runtime detectado
+  (`{ "node": {"path": "/usr/bin/node"} }`), así la revisión automática y las
+  descargas no dependen del PATH de la sesión.
+- Nuevo `scripts/release-check.sh` (versión, ruff, shellcheck, suite y red).
+
 ## 1.0.1 (2026-12-06)
 
 Corrección de arranque de la GUI e instalación más robusta.
