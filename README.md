@@ -4,10 +4,10 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 6** — a la CLI (resolver, descargar listas, cola
-persistente, suscripciones, `sync` y `library upgrade`) se suma una **GUI
-opcional en PySide6** con cuatro ventanas: cola, vista previa, suscripciones y
-ajustes. La GUI es una capa fina sobre el mismo núcleo y la CLI sigue
+Estado actual: **fase 6b** — a la CLI (resolver, descargar listas, cola
+persistente, suscripciones, `sync`, `library upgrade` y carpetas de playlist) se
+suma una **GUI opcional en PySide6** con cuatro ventanas: cola, vista previa,
+suscripciones y ajustes. La GUI es una capa fina sobre el mismo núcleo y la CLI sigue
 funcionando sin PySide6 instalado.
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
@@ -70,8 +70,17 @@ ytm-dl gui                  # o: ytm-dl-gui
   señales.
 * La GUI comparte el bloqueo de instancia única de la CLI: si otra instancia
   tiene la cola, lo indica y deshabilita **Iniciar**.
+* La carpeta elegida en la vista previa o con `--dest` se guarda **en cada
+  pista** al encolar: sobrevive a interrupciones y reinicios. Guardar Ajustes
+  se aplica sin reiniciar la aplicación.
+* Cada playlist tiene además su carpeta `Playlists/<Nombre>/` con enlaces
+  físicos (modo `hardlink` por defecto, `copy` u `off`) y su `.m3u8` en el orden
+  original. Se repara con `ytm-dl library playlists rebuild`.
+* La tabla ordena por claves reales (fecha de descarga, bytes, progreso) y las
+  columnas visibles, anchos y orden se recuerdan entre sesiones.
 * Capturas: `docs/capturas/`. Guion de prueba manual:
-  `docs/fase6_checklist_manual.md`.
+  `docs/fase6_checklist_manual.md`. Detalles de la fase:
+  `docs/fase6b_hallazgos.md`.
 
 ## Instalación (entorno virtual)
 
@@ -219,6 +228,21 @@ ytm-dl sync dismiss <video_id> # descarta para siempre
 * Un álbum o playlist OMV se descarga con su **ATV oficial** si la búsqueda
   encuentra una coincidencia única (título normalizado + duración ±3 s + álbum);
   si hay ambigüedad se deja el videoclip y se anota el motivo.
+
+### `library` (mantenimiento de la biblioteca)
+
+```bash
+ytm-dl library upgrade [--dry-run]          # re-descarga en audio oficial (ATV)
+ytm-dl library playlists rebuild --all      # crea o repara Playlists/<Nombre>/
+ytm-dl library playlists rebuild --source 15 --mode copy --dry-run
+```
+
+* `upgrade` solo reemplaza pistas con un ATV único y borra el archivo viejo
+  únicamente dentro de las raíces registradas; las playlists se reenlazan solas.
+* `rebuild` es idempotente, no borra nada y admite `hardlink` (defecto, sin
+  espacio extra), `copy` (ocupa el doble) u `off` por suscripción.
+* `--dest`, `--format`, `--template`, `--playlist-folder` y
+  `--playlist-numbering` se pueden usar en `download` y `sub add`.
 
 `-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
 con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.

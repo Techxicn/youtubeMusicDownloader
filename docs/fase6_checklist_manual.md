@@ -132,3 +132,67 @@ Marca cada paso con ✅ o anota lo que falle.
 1. Cierra todas las ventanas y comprueba `ytm-dl doctor`.
    - **Esperado:** sin pistas en `downloading` ni temporales en
      `~/Music/ytm-dl/.ytm-dl-tmp`.
+
+# Fase 6b — comprobaciones nuevas
+
+## 15. Carpeta elegida en la vista previa
+
+1. Pega una playlist **pequeña**, pulsa **Analizar**.
+2. En **Carpeta**, elige `~/Música/Prueba-ytm` con **Elegir…**.
+3. Deja una o dos pistas marcadas y pulsa **Descargar seleccionadas**; inicia la
+   cola.
+   - **Esperado:** los `.opus` aparecen bajo `~/Música/Prueba-ytm/…` y **nada**
+     nuevo en `~/Music/ytm-dl`.
+4. A mitad de la cola, ciérrala con la ventana (o `kill -9` al proceso de la
+   GUI) y vuelve a abrir la aplicación; pulsa **Iniciar**.
+   - **Esperado:** continúa en `Prueba-ytm`, no en la carpeta predeterminada.
+
+## 16. Guardar Ajustes surte efecto sin reiniciar
+
+1. Abre una vista previa (sin descargar).
+2. **Archivo → Ajustes…**: cambia `music_dir` a `~/Música/Otra` y guarda.
+   - **Esperado:** la ventana principal avisa «Ajustes guardados: se aplican a
+     las próximas descargas»; la vista previa abierta actualiza el marcador de
+     la carpeta al nuevo valor.
+3. Encola algo y comprueba que el archivo real va a `~/Música/Otra`.
+
+## 17. Columna «Descargada» y columnas
+
+1. Pulsa el encabezado **Descargada**: alterna ascendente/descendente.
+   - **Esperado:** fechas locales `AAAA-MM-DD HH:MM`; las pistas sin descargar
+     quedan **al final en ambos sentidos**.
+2. Pulsa **Vel./Tamaño**.
+   - **Esperado:** ordena por tamaño real (6,5 MiB antes que 5,6 MiB en
+     descendente), no por texto.
+3. Clic derecho en el encabezado → muestra **Carpeta** y **Formato**.
+   - **Esperado:** aparecen con la ruta absoluta y la extensión; ocúltalas otra
+     vez desde el mismo menú.
+4. Redimensiona una columna y reinicia la GUI.
+   - **Esperado:** ancho, columnas visibles y orden se conservan.
+
+## 18. Carpeta de playlist
+
+1. En Ajustes, deja **Carpeta de playlist** en «Enlace físico» y numeración
+   desactivada.
+2. Descarga una playlist (nueva o con `--force`) y revisa:
+   - `ls ~/Music/ytm-dl/Playlists/<Nombre>/`
+   - **Esperado:** un archivo por pista, sin prefijo numérico, y
+     `<Nombre>.m3u8`; `stat -c '%h'` devuelve **2** (mismo inodo que el archivo
+     real).
+3. Activa la numeración y vuelve a descargar una pista.
+   - **Esperado:** `001 - Artista - Título.opus` con el número de su posición.
+4. Quita una canción de la playlist y ejecuta `ytm-dl sync` (acepta si toca).
+   - **Esperado:** el archivo y su enlace **siguen**; deja de aparecer en el
+     `.m3u8`.
+5. `ytm-dl library playlists rebuild --all --dry-run` y luego sin `--dry-run`.
+   - **Esperado:** «sin cambios» y `du` de la biblioteca sin variación en modo
+     enlace.
+
+## 19. Detalles visuales
+
+1. Durante una descarga, mira **Vel./Tamaño**.
+   - **Esperado:** `1.4 MiB/s` o el tamaño, sin `▯[0;32m` ni secuencias raras.
+2. La columna **Fuente** nunca queda vacía (si la fuente no tiene título,
+   aparece `tipo #id`).
+3. La barra de herramientas muestra **Vista previa**, **Suscripciones** y
+   **Ajustes** con texto junto al icono.
