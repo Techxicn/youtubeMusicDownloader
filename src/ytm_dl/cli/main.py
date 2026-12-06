@@ -398,6 +398,11 @@ def build_parser() -> argparse.ArgumentParser:
     gui_parser = subparsers.add_parser(
         "gui", parents=[verbosity], help="abre la interfaz gráfica (necesita PySide6)"
     )
+    gui_parser.add_argument(
+        "--check",
+        action="store_true",
+        help="comprueba que la GUI importa y arranca en offscreen, sin abrir ventana",
+    )
     gui_parser.set_defaults(func=cmd_gui)
 
     return parser
@@ -407,7 +412,7 @@ def cmd_gui(args: argparse.Namespace) -> int:
     """Abre la interfaz gráfica (PySide6 se importa solo aquí)."""
     from ytm_dl.gui import main as gui_main
 
-    return gui_main([])
+    return gui_main(["--check"] if getattr(args, "check", False) else [])
 
 
 def _concurrency(value: str) -> int:
