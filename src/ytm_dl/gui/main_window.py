@@ -254,12 +254,37 @@ class MainWindow(QMainWindow):
         self.cooldown_label = QLabel("", self)
         self.speed_label = QLabel("", self)
         self.space_label = QLabel("", self)
+        self.news_button = QPushButton("", self)
+        self.news_button.setFlat(True)
+        self.news_button.setVisible(False)
+        self.news_button.setToolTip(strings.NEWS_TOOLTIP)
+        self.news_button.clicked.connect(self.open_subscriptions)
+        bar.addPermanentWidget(self.news_button)
         bar.addPermanentWidget(self.totals_label)
         bar.addPermanentWidget(self.state_label)
         bar.addPermanentWidget(self.cooldown_label)
         bar.addPermanentWidget(self.speed_label)
         bar.addPermanentWidget(self.space_label)
         self._update_space()
+
+    def _update_news(self) -> None:
+        """Indicador discreto de sugerencias sin confirmar."""
+        try:
+            from ytm_dl.db.repositories import SuggestionRepository
+
+            conn = connect(db_path())
+            try:
+                count = SuggestionRepository(conn).count_pending()
+            finally:
+                conn.close()
+        except Exception:  # base aún sin crear: sin indicador
+            count = 0
+        if count:
+            template = strings.NEWS_COUNT_ONE if count == 1 else strings.NEWS_BUTTON
+            self.news_button.setText(template.format(count=count))
+            self.news_button.setVisible(True)
+        else:
+            self.news_button.setVisible(False)
 
     def _start_timers(self) -> None:
         self._reconcile_timer = QTimer(self)
@@ -302,6 +327,7 @@ class MainWindow(QMainWindow):
             conn.close()
         self.model.apply_updates(tracks)
         self._update_totals()
+        self._update_news()
 
     def _update_totals(self) -> None:
         rows = self.model.rows()

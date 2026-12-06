@@ -30,7 +30,7 @@ from ytm_dl.gui import settings_window as settings_module
 from ytm_dl.gui.main_window import MainWindow
 from ytm_dl.gui.preview_window import PreviewWindow
 from ytm_dl.gui.settings_window import SettingsWindow
-from ytm_dl.models import Track, TrackStatus
+from ytm_dl.models import Track, TrackStatus, utcnow
 
 pytestmark = pytest.mark.gui
 
@@ -348,3 +348,36 @@ class TestPreviewAllDone:
         assert window._enrich_task is None
         assert window.status_label.text() == strings.PREVIEW_ALL_DONE
         assert window.enqueue_button.isEnabled() is True
+
+
+class TestNewsIndicator:
+    def test_suggestions_show_a_discreet_counter(self, qtbot, gui_db: Config) -> None:
+        from ytm_dl.db.repositories import SourceRepository, SuggestionRepository
+        from ytm_dl.models import Source, SourceType, Track
+
+        conn = connect(db_path())
+        try:
+            source = SourceRepository(conn).insert(
+                Source(
+                    url="https://music.youtube.com/playlist?list=PLnews",
+                    type=SourceType.PLAYLIST,
+                    title="Novedades",
+                    subscribed=True,
+                )
+            )
+            TrackRepository(conn).insert(
+                Track(
+                    video_id="nnn11111111", title="Nueva", status=TrackStatus.PENDING, wanted=False
+                )
+            )
+            SuggestionRepository(conn).add(int(source.id), "nnn11111111", when=utcnow())
+        finally:
+            conn.close()
+
+        window = MainWindow(gui_db)
+        qtbot.addWidget(window)
+        window.show()
+        window._update_news()
+
+        assert window.news_button.isVisible()
+        assert "1 novedad" in window.news_button.text()

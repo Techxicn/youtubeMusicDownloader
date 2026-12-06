@@ -47,6 +47,11 @@ QUEUE_HEADERS: Final = (
 )
 #: Columnas ocultas de inicio (se pueden mostrar desde el menú del encabezado).
 QUEUE_HIDDEN_COLUMNS: Final = (8, 9)
+NEWS_BUTTON: Final = "{count} novedades"
+NEWS_TOOLTIP: Final = (
+    "Canciones nuevas detectadas en tus suscripciones; abre Suscripciones para revisarlas"
+)
+NEWS_COUNT_ONE: Final = "1 novedad"
 COLUMNS_UNTITLED: Final = "Columna"
 COLUMNS_RESET: Final = "Restablecer columnas"
 BUTTON_START: Final = "Iniciar"
@@ -122,6 +127,16 @@ LABEL_DEST: Final = "Carpeta"
 LABEL_TEMPLATE: Final = "Plantilla"
 LABEL_PLAYLIST_FOLDER: Final = "Crear también carpeta de la playlist"
 LABEL_PLAYLIST_NUMBERING: Final = "Numerar los archivos (001 - …)"
+SETTINGS_AUTO_REVIEW: Final = "Revisión automática"
+SETTINGS_AUTO_REVIEW_ENABLE: Final = "Revisar playlists suscritas y avisar de novedades"
+SETTINGS_AUTO_REVIEW_EVERY: Final = "Frecuencia"
+SETTINGS_AUTO_REVIEW_CUSTOM: Final = "Hora (HH:MM)"
+SETTINGS_AUTO_REVIEW_STATUS: Final = "Estado"
+SETTINGS_AUTO_REVIEW_NEXT: Final = "Próxima ejecución"
+SETTINGS_AUTO_REVIEW_LAST: Final = "Última ejecución"
+SETTINGS_AUTO_REVIEW_OFF: Final = "desactivada"
+SETTINGS_AUTO_REVIEW_ON: Final = "activada"
+SETTINGS_AUTO_REVIEW_ERROR: Final = "No se pudo cambiar el timer: {error}"
 SETTINGS_PLAYLIST_FOLDER: Final = "Carpeta de playlist"
 SETTINGS_PLAYLIST_NUMBERING: Final = "Numerar archivos de la playlist"
 PLAYLIST_MODE_LABELS: Final = (

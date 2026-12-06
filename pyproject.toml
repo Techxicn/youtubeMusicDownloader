@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ytm-dl"
-version = "0.1.0"
+version = "1.0.0"
 description = "Herramienta personal para descargar música de YouTube Music a un directorio local"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -50,7 +50,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-ytm_dl = ["py.typed"]
+ytm_dl = ["py.typed", "assets/*.svg"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

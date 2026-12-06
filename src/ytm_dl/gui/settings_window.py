@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -124,6 +125,33 @@ class SettingsWindow(QWidget):
         form.addRow(strings.SETTINGS_RETRIES, self.retries_spin)
 
         layout.addLayout(form)
+
+        # ------------------------------------------------- revisión automática
+        self.auto_group = QGroupBox(strings.SETTINGS_AUTO_REVIEW, page)
+        auto_layout = QVBoxLayout(self.auto_group)
+        self.auto_check = QCheckBox(strings.SETTINGS_AUTO_REVIEW_ENABLE, self.auto_group)
+        self.auto_check.toggled.connect(self._apply_auto_review)
+        auto_layout.addWidget(self.auto_check)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(strings.SETTINGS_AUTO_REVIEW_EVERY, self.auto_group))
+        self.auto_combo = QComboBox(self.auto_group)
+        self.auto_combo.addItem("Diaria", "daily")
+        self.auto_combo.addItem("Semanal", "weekly")
+        self.auto_combo.addItem("Personalizada", "custom")
+        self.auto_combo.currentIndexChanged.connect(self._apply_auto_review)
+        row.addWidget(self.auto_combo)
+        row.addWidget(QLabel(strings.SETTINGS_AUTO_REVIEW_CUSTOM, self.auto_group))
+        self.auto_time_edit = QLineEdit("09:00", self.auto_group)
+        self.auto_time_edit.setMaximumWidth(70)
+        self.auto_time_edit.editingFinished.connect(self._apply_auto_review)
+        row.addWidget(self.auto_time_edit)
+        row.addStretch(1)
+        auto_layout.addLayout(row)
+        self.auto_status_label = QLabel(strings.SETTINGS_AUTO_REVIEW_OFF, self.auto_group)
+        self.auto_status_label.setWordWrap(True)
+        auto_layout.addWidget(self.auto_status_label)
+        layout.addWidget(self.auto_group)
+
         self.message_label = QLabel("", page)
         self.message_label.setWordWrap(True)
         layout.addWidget(self.message_label)
@@ -161,6 +189,39 @@ class SettingsWindow(QWidget):
         layout.addWidget(self.doctor_table, 1)
         return page
 
+    # --------------------------------------------------- revisión automática
+    def _current_every(self) -> str:
+        value = str(self.auto_combo.currentData())
+        return self.auto_time_edit.text().strip() or "09:00" if value == "custom" else value
+
+    def _apply_auto_review(self, *_args: object) -> None:
+        """Activa o desactiva el timer del núcleo (sin lógica en la GUI)."""
+        from ytm_dl.cli.system_helpers import ytm_exec_path
+        from ytm_dl.core.timers import install_timer, uninstall_timer
+
+        try:
+            if self.auto_check.isChecked():
+                install_timer(ytm_exec_path(), self._current_every())
+            else:
+                uninstall_timer()
+        except (OSError, ValueError, RuntimeError) as exc:
+            self.message_label.setText(strings.SETTINGS_AUTO_REVIEW_ERROR.format(error=exc))
+        self._refresh_auto_status()
+
+    def _refresh_auto_status(self) -> None:
+        from ytm_dl.core.timers import timer_status
+
+        status = timer_status()
+        if not status["installed"]:
+            self.auto_status_label.setText(strings.SETTINGS_AUTO_REVIEW_OFF)
+            return
+        parts = [strings.SETTINGS_AUTO_REVIEW_ON]
+        if status["next"]:
+            parts.append(f"{strings.SETTINGS_AUTO_REVIEW_NEXT}: {status['next']}")
+        if status["last"]:
+            parts.append(f"{strings.SETTINGS_AUTO_REVIEW_LAST}: {status['last']}")
+        self.auto_status_label.setText(" · ".join(parts))
+
     # ------------------------------------------------------------------ datos
     def _load(self, config: Config) -> None:
         self.music_dir_edit.setText(str(config.music_dir))
@@ -174,6 +235,16 @@ class SettingsWindow(QWidget):
         self.playlist_combo.setCurrentIndex(max(0, index))
         self.playlist_numbering_check.setChecked(config.playlist_numbering)
         self._update_template_preview()
+        self._load_auto_review()
+
+    def _load_auto_review(self) -> None:
+        from ytm_dl.core.timers import timer_status
+
+        status = timer_status()
+        self.auto_check.blockSignals(True)
+        self.auto_check.setChecked(bool(status["installed"]))
+        self.auto_check.blockSignals(False)
+        self._refresh_auto_status()
 
     def collect(self) -> Config:
         """Construye una `Config` validada con los valores del formulario."""
