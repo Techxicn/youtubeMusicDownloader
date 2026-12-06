@@ -697,3 +697,72 @@ class TestCounterparts:
 
         assert result.tracks[0].counterpart_video_id == "yaExiste1"
         assert api.count("search_songs") == 0
+
+
+class _FlakyAlbumApi(FakeApi):
+    """`get_album` que falla con KeyError las primeras veces (respuesta sin 'contents')."""
+
+    def __init__(self, failures: int, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.key_errors = failures
+        self.album_calls = 0
+
+    def get_album(self, *, browse_id: str) -> Any:
+        self.album_calls += 1
+        if self.album_calls <= self.key_errors:
+            raise KeyError("Unable to find 'contents'")
+        return super().get_album(browse_id=browse_id)
+
+
+def _capture_warnings(caplog: pytest.LogCaptureFixture) -> Any:
+    import logging
+
+    logger = logging.getLogger("ytm_dl.core.resolver")
+    logger.addHandler(caplog.handler)
+    caplog.set_level(logging.WARNING)
+    return logger
+
+
+class TestAlbumRobustness:
+    def test_unexpected_album_error_retries_once_and_never_aborts(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        api = _FlakyAlbumApi(99, watch=load_fixture("watch_track.json"), album=TRACK_ALBUM)
+        resolver, _ = make_resolver(api)
+        logger = _capture_warnings(caplog)
+        try:
+            result = resolver.resolve(
+                parse_url("https://music.youtube.com/watch?v=GaEG7K2xs6o&drli=1")
+            )
+        finally:
+            logger.removeHandler(caplog.handler)
+
+        assert len(result.tracks) == 1
+        track = result.tracks[0]
+        assert track.title == "Mi Deseo"
+        # El álbum no se pudo leer: se conservan los metadatos de la lista y la
+        # resolución sigue (no hay excepción ni lista vacía).
+        assert track.year == 2020
+        assert track.album == "Mi Deseo/Las Vegas Strip"
+        assert api.album_calls == 2  # un reintento
+        assert resolver.stats.enrich_retries == 1
+        assert resolver.stats.enrich_failures == 1
+        text = caplog.text
+        assert "Respuesta inesperada del álbum" in text
+        assert "No se pudo enriquecer con el álbum" in text
+
+    def test_album_recovers_on_the_retry(self, caplog: pytest.LogCaptureFixture) -> None:
+        api = _FlakyAlbumApi(1, watch=load_fixture("watch_track.json"), album=TRACK_ALBUM)
+        resolver, _ = make_resolver(api)
+        logger = _capture_warnings(caplog)
+        try:
+            result = resolver.resolve(
+                parse_url("https://music.youtube.com/watch?v=GaEG7K2xs6o&drli=1")
+            )
+        finally:
+            logger.removeHandler(caplog.handler)
+
+        assert api.album_calls == 2
+        assert result.tracks[0].year == 2020
+        assert resolver.stats.enrich_retries == 1
+        assert resolver.stats.enrich_failures == 0

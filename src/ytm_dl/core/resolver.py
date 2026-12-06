@@ -183,6 +183,10 @@ class ResolveStats:
     counterpart_found: int = 0
     counterpart_ambiguous: int = 0
     counterpart_failures: int = 0
+    #: Reintentos por respuestas inesperadas de la API al leer un álbum.
+    enrich_retries: int = 0
+    #: Pistas que quedaron sin enriquecer porque el álbum falló de forma persistente.
+    enrich_failures: int = 0
 
 
 @dataclass
@@ -276,6 +280,7 @@ class Resolver:
         self._clock = clock
         self.stats = ResolveStats()
         self._albums: dict[str, AlbumInfo | None] = {}
+        self._failed_albums: set[str] = set()
         self._counterparts: dict[tuple[str, str, int | None], CounterpartMatch] = {}
 
     # ---------------------------------------------------------------- público
@@ -555,6 +560,8 @@ class Resolver:
             album = self._album(track.album_id or "")
             if album is not None:
                 self._apply_album(track, album)
+            elif (track.album_id or "") in self._failed_albums:
+                self.stats.enrich_failures += 1
 
         self._lookup_counterpart(track)
 
@@ -644,11 +651,10 @@ class Resolver:
             return self._albums[browse_id]
 
         self.stats.album_lookups += 1
-        try:
-            data = self._request("get_album", browse_id=browse_id)
-        except ResolveError as exc:
-            log.warning("No se pudo leer el álbum %s: %s", browse_id, exc)
+        data = self._album_request(browse_id)
+        if data is None:
             self._albums[browse_id] = None
+            self._failed_albums.add(browse_id)
             return None
 
         self._enrichment_pause()
@@ -656,6 +662,38 @@ class Resolver:
         if self.cache_albums:
             self._albums[browse_id] = info
         return info
+
+    def _album_request(self, browse_id: str) -> Any | None:
+        """`get_album` con un reintento ante respuestas inesperadas (p. ej. KeyError).
+
+        Un fallo del álbum **nunca** aborta la resolución: se avisa, se cuenta la
+        pista como «sin enriquecer» y se sigue (el respaldo puede completarla).
+        """
+        for attempt in (1, 2):
+            try:
+                return self._request("get_album", browse_id=browse_id)
+            except ResolveCancelled:
+                raise
+            except ResolveError as exc:  # red: `_request` ya reintenta con espera
+                log.warning("No se pudo leer el álbum %s: %s", browse_id, exc)
+                return None
+            except Exception as exc:  # respuesta inesperada de ytmusicapi
+                if attempt == 1:
+                    self.stats.enrich_retries += 1
+                    log.warning(
+                        "Respuesta inesperada del álbum %s (%s); reintentando una vez",
+                        browse_id,
+                        type(exc).__name__,
+                    )
+                    continue
+                log.warning(
+                    "No se pudo enriquecer con el álbum %s: %s: %s",
+                    browse_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                return None
+        return None
 
     def _salvage_with_fallback(self, video_id: str) -> Track | None:
         if self.fallback is None or not video_id:

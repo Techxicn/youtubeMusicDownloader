@@ -99,6 +99,11 @@ def render_summary(result: ResolveResult, saved: SaveSummary | None) -> list[str
         f"Consultas: {stats.album_lookups} de álbum ({stats.album_cache_hits} desde caché)"
         f" · {stats.fallback_lookups} con yt-dlp · {stats.retries} reintentos"
     )
+    if stats.enrich_failures:
+        lines.append(
+            f"Sin enriquecer: {stats.enrich_failures} pistas (álbum no disponible; "
+            "se intentó una vez más y se siguió)."
+        )
     if stats.truncated:
         lines.append(f"Recortadas {stats.truncated} pistas por --limit.")
     if result.skipped:
