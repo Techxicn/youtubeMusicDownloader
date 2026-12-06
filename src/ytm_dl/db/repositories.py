@@ -278,13 +278,16 @@ class TrackRepository:
         """Reclama atómicamente la siguiente pista lista (`pending` y vencida).
 
         Una sola sentencia `UPDATE … RETURNING`: dos hilos nunca obtienen la
-        misma fila, aunque consulten a la vez.
+        misma fila, aunque consulten a la vez. Las sugerencias sin confirmar
+        (fase 5) quedan fuera: solo se descarga lo que el usuario aceptó.
         """
         moment = serialize_timestamp(now)
         sql = (
             "UPDATE tracks SET status = ?, updated_at = ? WHERE video_id = ("
             "  SELECT video_id FROM tracks WHERE status = ? "
             "  AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
+            "  AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
+            "      WHERE s.video_id = tracks.video_id AND s.accepted_at IS NULL) "
             "  {source_filter}"
             "  ORDER BY created_at, video_id LIMIT 1"
             ") RETURNING *"
@@ -421,14 +424,18 @@ class TrackRepository:
         return {str(row["status"]): int(row["total"]) for row in rows}
 
     def pending_count(self, *, source_id: int | None = None) -> int:
-        """Pistas en `pending` (vencidas o no), opcionalmente de una fuente."""
+        """Pistas en `pending` descargables (sin sugerencias sin confirmar)."""
+        queued = (
+            "t.status = ? AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
+            "WHERE s.video_id = t.video_id AND s.accepted_at IS NULL)"
+        )
         if source_id is None:
             row = self._conn.execute(
-                "SELECT COUNT(*) FROM tracks WHERE status = ?", (TrackStatus.PENDING.value,)
+                f"SELECT COUNT(*) FROM tracks AS t WHERE {queued}", (TrackStatus.PENDING.value,)
             ).fetchone()
         else:
             row = self._conn.execute(
-                "SELECT COUNT(*) FROM tracks AS t WHERE t.status = ? AND t.video_id IN "
+                f"SELECT COUNT(*) FROM tracks AS t WHERE {queued} AND t.video_id IN "
                 "(SELECT video_id FROM source_tracks WHERE source_id = ?)",
                 (TrackStatus.PENDING.value, source_id),
             ).fetchone()
