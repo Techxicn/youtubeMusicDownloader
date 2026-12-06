@@ -95,6 +95,7 @@ def queue_spy(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
     monkeypatch.setattr(sync_cmd, "execute_queue", fake_execute)
     monkeypatch.setattr(download_cmd, "execute_queue", fake_execute)
+    monkeypatch.setattr(sub_cmd, "execute_queue", fake_execute)
     return calls
 
 
@@ -177,6 +178,18 @@ class TestSubAdd:
         assert main(["sub", "add", "https://music.youtube.com/watch?v=GaEG7K2xs6o"]) == 2
         assert "playlists y álbumes" in capsys.readouterr().err
 
+    def test_download_now_runs_the_queue(
+        self,
+        sandbox: Path,
+        api: dict[str, Any],
+        queue_spy: list[dict[str, Any]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        assert main(["sub", "add", PLAYLIST_URL, "--download-now"]) == 0
+
+        assert queue_spy and queue_spy[0]["source_id"] >= 1
+        assert "Suscrito" in capsys.readouterr().out
+
     def test_bad_format_is_a_usage_error(self, sandbox: Path, api: dict[str, Any]) -> None:
         with pytest.raises(SystemExit) as excinfo:
             main(["sub", "add", PLAYLIST_URL, "--format", "flac"])
@@ -224,6 +237,18 @@ class TestForceListDownload:
             assert track is not None and track.status is TrackStatus.PENDING
         finally:
             conn.close()
+
+
+class TestOptionsOnPlainDownload:
+    def test_download_of_a_subscribed_source_uses_its_format(
+        self, sandbox: Path, api: dict[str, Any], queue_spy: list[dict[str, Any]]
+    ) -> None:
+        assert main(["sub", "add", PLAYLIST_URL, "--format", "m4a"]) == 0
+
+        assert main(["download", PLAYLIST_URL]) == 0
+
+        assert queue_spy and queue_spy[0]["audio_format"] == "m4a"
+        assert queue_spy[0]["config"].audio_format == "m4a"
 
 
 class TestSubListAndRemove:
@@ -343,6 +368,16 @@ class TestSyncCommand:
             assert SuggestionRepository(conn).count_pending() == 0
         finally:
             conn.close()
+
+    def test_single_source_review(
+        self, sandbox: Path, api: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        source_id = subscribe_playlist()
+        api["listing"] = payload(*base_tracks(), entry("ddd44444444", title="Cuatro"))
+        capsys.readouterr()
+
+        assert main(["sync", str(source_id)]) == 10
+        assert "Cuatro" in capsys.readouterr().out
 
     def test_unknown_target_is_a_usage_error(
         self, sandbox: Path, api: dict[str, Any], capsys: pytest.CaptureFixture[str]

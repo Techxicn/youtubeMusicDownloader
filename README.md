@@ -4,11 +4,12 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 4** — la CLI resuelve enlaces, descarga canciones y **listas
-completas** (álbum, playlist, radio) con una cola persistente: concurrencia,
-reintentos con espera creciente, enfriamiento ante límites, reanudación tras una
-caída y parada ordenada. Todo sin recodificar, con portada y etiquetas. La GUI
-llega en la fase 6.
+Estado actual: **fase 5** — además de resolver y descargar listas con una cola
+persistente, se pueden **suscribir playlists y álbumes** y detectar novedades con
+`ytm-dl sync`: las canciones nuevas quedan como **sugerencias** hasta que las
+confirmes. Los videoclips (OMV) se sustituyen por su audio oficial (ATV) cuando
+la búsqueda da una coincidencia única por título y duración. La GUI llega en la
+fase 6.
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
 soporte para playlists privadas.
@@ -165,6 +166,39 @@ ytm-dl queue verify                                    # done sin archivo → pe
   descargas por minuto, bytes escritos y las pistas bajadas de **fuentes no
   oficiales** (OMV sin contraparte / UGC) para revisarlas a mano.
 
+### `sub` y `sync` (suscripciones y novedades)
+
+```bash
+ytm-dl sub add "<playlist o álbum>" --format m4a --dest ~/Música/rap
+ytm-dl sub add "<playlist>" --download-now     # suscribe y descarga lo que falte
+ytm-dl sub list [--json]                       # contadores, novedades y última revisión
+ytm-dl sub remove <id|url>                     # sin borrar pistas ni archivos
+
+ytm-dl sync                    # revisa todas las suscripciones
+ytm-dl sync <id|url> --json    # una fuente, solo datos
+ytm-dl sync suggestions        # sugerencias pendientes
+ytm-dl sync accept --all       # confirma y descarga (o <video_id>…)
+ytm-dl sync dismiss <video_id> # descarta para siempre
+```
+
+* La **línea base** se fija al suscribirse: lo que ya está en la lista no es
+  novedad. `sync` consulta la lista sin enriquecer (≈1,5 s para 123 pistas
+  frente a ≈85 s de una resolución completa) y solo enriquece lo nuevo.
+* Clasifica cada cambio: nueva, ya en tu biblioteca (solo se vincula), ya en la
+  cola, posible duplicado (mismo título/artista y duración ±2 s) y desaparecida.
+  Una pista que sale de la lista queda marcada (`removed_at`); **nunca se borra
+  un archivo ni una pista**.
+* **Protecciones**: respuesta incompleta, vacía, error de red o caída de más del
+  50 % de las pistas conocidas (listas de 10+) ⇒ no se toca nada y se informa.
+* Nada se descarga hasta que aceptes: la cola ignora las sugerencias sin
+  confirmar (`queue run` global incluido).
+* Códigos de salida de `sync`: **0** sin novedades, **10** con sugerencias
+  pendientes (modo no interactivo), **1** anomalía, **2** uso, **130**
+  interrumpido.
+* Un álbum o playlist OMV se descarga con su **ATV oficial** si la búsqueda
+  encuentra una coincidencia única (título normalizado + duración ±3 s + álbum);
+  si hay ambigüedad se deja el videoclip y se anota el motivo.
+
 `-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
 con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.
 
@@ -230,12 +264,15 @@ src/ytm_dl/
 ├── models.py          # Track, Source, SourceTrack y enumeraciones
 ├── db/                # conexión, esquema/migraciones y repositorios
 ├── core/              # urls, resolver, clients, persist, downloader, paths,
-│                      # cover, tagger, download (servicio), queue, space, locks
-├── cli/               # argparse: config, db, doctor, resolve, download, queue
+│                      # cover, tagger, download (servicio), queue, space, locks,
+│                      # matching (OMV→ATV), subscriptions, sync
+├── cli/               # argparse: config, db, doctor, resolve, download, queue,
+│                      # sub, sync
 └── gui/               # fase 6 (PySide6), vacío por ahora
 docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
 docs/fase3_hallazgos.md # formatos, remux, etiquetas y tiempos reales (fase 3)
 docs/fase4_hallazgos.md # cola: tiempos, límites, interrupciones y recuperación
+docs/fase5_hallazgos.md # OMV→ATV, ruta rápida de sync y protecciones
 tests/fixtures/         # respuestas reales anonimizadas
 ```
 

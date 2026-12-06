@@ -109,11 +109,13 @@ class FakeService:
         latency_s: float = 0.0,
         size_bytes: int = 5_000_000,
         note: str | None = None,
+        used_counterpart: bool = False,
     ) -> None:
         self.behaviors = {key: list(value) for key, value in (behaviors or {}).items()}
         self.latency_s = latency_s
         self.size_bytes = size_bytes
         self.note = note
+        self.used_counterpart = used_counterpart
         self.processed: list[str] = []
         self.attempts: dict[str, int] = {}
         self._lock = threading.Lock()
@@ -142,7 +144,9 @@ class FakeService:
             if queue:
                 action = queue.pop(0)
         if action == "ok":
-            target = DownloadTarget(track.video_id, "ATV", self.note, self.note is not None)
+            target = DownloadTarget(
+                track.video_id, "OMV" if self.note else "ATV", self.note, self.used_counterpart
+            )
             return SimpleNamespace(size_bytes=self.size_bytes, target=target)
         if action == "transient":
             raise TransientDownloadError("HTTP Error 503: Service Unavailable")
@@ -423,6 +427,21 @@ class TestRunBasics:
         summary = runner.run()
 
         assert summary.unofficial == [("aaa11111111", "Pista aaa11111111")]
+
+    def test_counterpart_downloads_are_not_listed_as_unofficial(
+        self, queue_env: tuple[Path, Config]
+    ) -> None:
+        db_path, config = queue_env
+        insert_tracks(db_path, ["aaa11111111"])
+        service = FakeService(
+            note="OMV: se descarga el audio de la contraparte ATV", used_counterpart=True
+        )
+        runner = make_runner(db_path, config, FakeClock(), service)
+
+        summary = runner.run()
+
+        assert summary.done == 1
+        assert summary.unofficial == []
 
 
 class TestRetries:

@@ -40,7 +40,8 @@ def source_options(source: Source, config: Config) -> tuple[Config, Subscription
 
 
 def _fmt_time(value: datetime | None) -> str:
-    return value.strftime("%Y-%m-%d %H:%M") if value else "nunca"
+    """Fecha en hora local (la base guarda UTC)."""
+    return value.astimezone().strftime("%Y-%m-%d %H:%M") if value else "nunca"
 
 
 def find_source(repo: SourceRepository, value: str) -> Source | None:

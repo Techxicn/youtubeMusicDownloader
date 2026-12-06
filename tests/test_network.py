@@ -10,6 +10,7 @@ ser cortés con el servidor.
 
 from __future__ import annotations
 
+import time
 import urllib.request
 from pathlib import Path
 
@@ -202,3 +203,35 @@ def test_download_short_album_through_the_queue(tmp_path: Path) -> None:
         assert measured[0] == summary.done
     finally:
         conn.close()
+
+
+def test_subscribe_and_sync_a_real_list_without_false_news(tmp_path: Path) -> None:
+    """Ruta rápida real: suscribir un álbum y revisarlo no inventa novedades."""
+    from ytm_dl.core.subscriptions import subscribe
+    from ytm_dl.core.sync import SyncEngine
+    from ytm_dl.db import connect, initialize_database
+    from ytm_dl.db.repositories import SourceRepository
+
+    db_file = tmp_path / "sync.db"
+    initialize_database(db_file)[0].close()
+    parsed = parse_url(ALBUM_URL)
+    resolver = Resolver(YTMusicClient(), fallback=YTDLPFallback(), config=Config())
+
+    started = time.monotonic()
+    result = resolver.resolve(parsed)
+    full_seconds = time.monotonic() - started
+
+    conn = connect(db_file)
+    try:
+        summary = subscribe(conn, parsed, result)
+        engine = SyncEngine(conn, YTMusicClient(), config=Config(pause_min_s=0.2, pause_max_s=0.5))
+        synced = engine.check(SourceRepository(conn).get(summary.source_id))  # type: ignore[arg-type]
+    finally:
+        conn.close()
+
+    assert not synced.aborted, synced.error
+    assert synced.total == len(result.tracks) >= 10
+    assert synced.suggested == []
+    assert synced.removed == []
+    assert synced.elapsed_s < full_seconds
+    assert synced.elapsed_s < 15

@@ -528,7 +528,9 @@ class QueueRunner:
             self.summary.done += 1
             self.summary.bytes_written += int(getattr(outcome, "size_bytes", 0) or 0)
             self._consecutive_transient = 0
-            if target is not None and target.note:
+            # Con contraparte ATV el audio sí es el oficial: solo se avisa de
+            # OMV sin contraparte y de UGC.
+            if target is not None and target.note and not target.used_counterpart:
                 self.summary.unofficial.append((track.video_id, track.title))
         self.gate.record_success()
         self.observer.on_track_done(track, outcome)
