@@ -21,6 +21,7 @@ from typing import Any, Final
 
 from ytm_dl.config import Config
 from ytm_dl.core.errors import NetworkError, ResolveError
+from ytm_dl.core.matching import CounterpartMatch, find_atv_counterpart, normalize_text
 from ytm_dl.core.urls import ParsedUrl
 from ytm_dl.logging_setup import get_logger
 from ytm_dl.models import SourceType, Track
@@ -32,6 +33,9 @@ MAX_BACKOFF_S: Final = 8.0
 #: consulta de metadatos es una petición pequeña, así que se usa una fracción.
 ENRICH_PAUSE_FACTOR: Final = 0.25
 COVER_SIZE: Final = 1200
+#: Una playlist que declara más pistas de las que devuelve se vuelve a pedir.
+INCOMPLETE_RETRIES: Final = 2
+SEARCH_LIMIT: Final = 10
 
 _VIDEO_TYPE_PREFIX: Final = "MUSIC_VIDEO_TYPE_"
 _GOOGLE_SIZE = re.compile(r"=w(\d+)-h(\d+)(.*)$")
@@ -173,6 +177,12 @@ class ResolveStats:
     expected: int | None = None
     fetched: int = 0
     elapsed_s: float = 0.0
+    incomplete: bool = False
+    incomplete_retries: int = 0
+    counterpart_searches: int = 0
+    counterpart_found: int = 0
+    counterpart_ambiguous: int = 0
+    counterpart_failures: int = 0
 
 
 @dataclass
@@ -185,6 +195,8 @@ class ResolveResult:
     tracks: list[Track] = field(default_factory=list)
     skipped: list[SkippedTrack] = field(default_factory=list)
     stats: ResolveStats = field(default_factory=ResolveStats)
+    #: La lista declaraba más pistas de las recibidas tras reintentar.
+    incomplete: bool = False
 
     @property
     def missing_year(self) -> int:
@@ -206,6 +218,7 @@ class AlbumInfo:
     cover_url: str | None
     track_numbers: Mapping[str, int] = field(default_factory=dict)
     tracks: tuple[Mapping[str, Any], ...] = ()
+    expected: int | None = None
 
 
 def _album_info_from(data: Mapping[str, Any], browse_id: str) -> AlbumInfo:
@@ -223,6 +236,7 @@ def _album_info_from(data: Mapping[str, Any], browse_id: str) -> AlbumInfo:
         cover_url=best_cover_url(data.get("thumbnails")),
         track_numbers=numbers,
         tracks=tracks,
+        expected=int(data["trackCount"]) if isinstance(data.get("trackCount"), int) else None,
     )
 
 
@@ -260,12 +274,14 @@ class Resolver:
         self._clock = clock
         self.stats = ResolveStats()
         self._albums: dict[str, AlbumInfo | None] = {}
+        self._counterparts: dict[tuple[str, str, int | None], CounterpartMatch] = {}
 
     # ---------------------------------------------------------------- público
     def resolve(self, parsed: ParsedUrl) -> ResolveResult:
         """Resuelve el enlace completo; los errores de red se propagan."""
         self.stats = ResolveStats()
         self._albums = {}
+        self._counterparts = {}
         started = self._clock()
 
         if parsed.type is SourceType.TRACK:
@@ -288,6 +304,7 @@ class Resolver:
             tracks=tracks,
             skipped=skipped,
             stats=self.stats,
+            incomplete=self.stats.incomplete,
         )
 
     # ------------------------------------------------------------ por tipo
@@ -337,6 +354,7 @@ class Resolver:
         if album is not None:
             title = album.title or fallback_title
             album_entries = album.tracks or entries
+            self._check_album_complete(album, len(album_entries))
             tracks, skipped = self._collect(album_entries, album=album)
             if tracks:
                 return title, tracks, skipped
@@ -355,24 +373,51 @@ class Resolver:
     def _resolve_playlist(
         self, parsed: ParsedUrl
     ) -> tuple[str | None, list[Track], list[SkippedTrack]]:
-        data = self._request("get_playlist", list_id=parsed.list_id, limit=None)
+        data = self._fetch_complete_playlist(parsed.list_id or "")
         entries = tuple(entry for entry in data.get("tracks") or [] if isinstance(entry, Mapping))
         title = clean_text(data.get("title"))
-        expected = data.get("trackCount")
-        self.stats.expected = int(expected) if isinstance(expected, int) else None
 
         if not entries:
             raise ResolveError(f"la playlist {parsed.list_id} no devolvió pistas")
-
-        if self.stats.expected is not None and self.stats.expected != len(entries):
-            log.warning(
-                "La playlist declara %s pistas y devolvió %d", self.stats.expected, len(entries)
-            )
 
         tracks, skipped = self._collect(entries)
         if not tracks:
             raise ResolveError("la playlist no devolvió ninguna pista utilizable")
         return title, tracks, skipped
+
+    def _fetch_complete_playlist(self, list_id: str) -> Mapping[str, Any]:
+        """Pide la playlist y reintenta si declara más pistas de las recibidas.
+
+        Protección de la fase 5: una respuesta cortada no debe interpretarse como
+        «se borraron canciones». Tras los reintentos queda `stats.incomplete`.
+        """
+        data = self._request("get_playlist", list_id=list_id, limit=None)
+        expected = data.get("trackCount")
+        self.stats.expected = int(expected) if isinstance(expected, int) else None
+        for attempt in range(1, INCOMPLETE_RETRIES + 1):
+            entries = data.get("tracks") or []
+            if self.stats.expected is None or len(entries) >= self.stats.expected:
+                return data
+            self.stats.incomplete_retries += 1
+            log.warning(
+                "La playlist declara %d pistas y devolvió %d; reintento %d/%d",
+                self.stats.expected,
+                len(entries),
+                attempt,
+                INCOMPLETE_RETRIES,
+            )
+            self._sleep(min(MAX_BACKOFF_S, BASE_BACKOFF_S * attempt))
+            data = self._request("get_playlist", list_id=list_id, limit=None)
+
+        entries = data.get("tracks") or []
+        if self.stats.expected is not None and len(entries) < self.stats.expected:
+            self.stats.incomplete = True
+            log.error(
+                "Resolución incompleta: se esperaban %d pistas y llegaron %d",
+                self.stats.expected,
+                len(entries),
+            )
+        return data
 
     def _resolve_radio(
         self, parsed: ParsedUrl
@@ -508,6 +553,8 @@ class Resolver:
             if album is not None:
                 self._apply_album(track, album)
 
+        self._lookup_counterpart(track)
+
         if self.fallback is not None and (
             track.year is None or not track.album or not track.artist or not track.cover_url
         ):
@@ -521,6 +568,50 @@ class Resolver:
                 track.duration_s = track.duration_s or metadata.duration_s
                 track.cover_url = track.cover_url or metadata.cover_url
                 track.video_type = track.video_type or metadata.video_type
+
+    def enrich_many(self, tracks: Iterable[Track]) -> None:
+        """Enriquece solo estas pistas (ruta rápida del `sync`)."""
+        for track in tracks:
+            self._enrich(track)
+
+    def _lookup_counterpart(self, track: Track) -> None:
+        """Para un OMV sin contraparte, busca su audio oficial (ATV) por título y duración."""
+        if (track.video_type or "").upper() != "OMV" or track.counterpart_video_id:
+            return
+        if not hasattr(self.api, "search_songs"):
+            return
+
+        key = (normalize_text(track.title), normalize_text(track.artist), track.duration_s)
+        if key in self._counterparts:
+            match = self._counterparts[key]
+        else:
+            self.stats.counterpart_searches += 1
+            query = " ".join(part for part in (track.title, track.artist) if part)
+            try:
+                candidates = self.api.search_songs(query=query, limit=SEARCH_LIMIT)
+            except NetworkError as exc:
+                self.stats.counterpart_failures += 1
+                log.warning("No se pudo buscar la contraparte ATV de %s: %s", track.video_id, exc)
+                return
+            match = find_atv_counterpart(track, candidates or [])
+            self._counterparts[key] = match
+            if match.found:
+                self.stats.counterpart_found += 1
+                log.info(
+                    "OMV %s (%s) → ATV %s (%s)",
+                    track.video_id,
+                    track.title,
+                    match.video_id,
+                    match.reason,
+                )
+            elif match.candidates > 1:
+                self.stats.counterpart_ambiguous += 1
+                log.warning("Contraparte ambigua para %s: %s", track.video_id, match.reason)
+
+        if match.found:
+            track.counterpart_video_id = match.video_id
+            if not track.source_note:
+                track.source_note = f"OMV con audio oficial ATV ({match.reason})"
 
     def _album(self, browse_id: str) -> AlbumInfo | None:
         """Álbum con caché en memoria: 1 consulta por álbum y ejecución."""
@@ -606,6 +697,16 @@ class Resolver:
                 self._sleep(delay)
         raise last_error or NetworkError(f"{method}: fallo de red sin detalle")
 
+    def _check_album_complete(self, album: AlbumInfo, received: int) -> None:
+        if album.expected and received < album.expected:
+            self.stats.incomplete = True
+            log.error(
+                "Resolución incompleta del álbum %s: %d de %d pistas",
+                album.title or album.browse_id,
+                received,
+                album.expected,
+            )
+
     @staticmethod
     def _album_id_from(entries: Sequence[Mapping[str, Any]]) -> str | None:
         for entry in entries:
@@ -618,6 +719,7 @@ class Resolver:
 __all__ = [
     "DEFAULT_RADIO_LIMIT",
     "ENRICH_PAUSE_FACTOR",
+    "INCOMPLETE_RETRIES",
     "AlbumInfo",
     "ResolveResult",
     "ResolveStats",

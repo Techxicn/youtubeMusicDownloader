@@ -82,6 +82,17 @@ class YTMusicClient:
             "consulta de la playlist", self.client.get_playlist, playlistId=list_id, limit=limit
         )
 
+    def search_songs(self, *, query: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Busca canciones (no vídeos) para localizar el audio oficial de un OMV."""
+        return self._translate(
+            "búsqueda de canciones",
+            self.client.search,
+            query=query,
+            filter="songs",
+            limit=limit,
+            ignore_spelling=True,
+        )
+
 
 class YTDLPFallback:
     """Extractor `yt-dlp` en modo metadatos (`download=False`) como respaldo."""

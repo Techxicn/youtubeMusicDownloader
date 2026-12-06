@@ -221,8 +221,7 @@ class TestAlbumResolution:
         assert all(track.cover_url and "w1200" in track.cover_url for track in result.tracks)
         assert result.stats.album_lookups == 1
         assert api.count("get_album") == 1
-        assert api.calls[-1][0] == "get_album"
-        assert api.calls[-1][1]["browse_id"] == "MPREb_XJuqoI2ouSf"
+        assert ("get_album", {"browse_id": "MPREb_XJuqoI2ouSf"}) in api.calls
         assert result.missing_year == 0
         assert result.missing_album == 0
 
@@ -278,12 +277,51 @@ class TestPlaylistResolution:
         assert result.stats.expected == 123
         assert result.stats.album_lookups == len(distinct_albums)
         assert result.stats.album_cache_hits == len(with_album) - len(distinct_albums)
-        assert api.count("get_playlist") == 1
+        # El fixture recortado declara 123 y trae 40: se reintenta dos veces y queda incompleto.
+        assert api.count("get_playlist") == 3
+        assert result.stats.incomplete_retries == 2
+        assert result.incomplete is True
         assert api.count("get_album") == len(distinct_albums)
         assert api.calls[0][1] == {
             "list_id": "PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq",
             "limit": None,
         }
+
+    def test_incomplete_playlist_retries_and_flags_the_result(self) -> None:
+        full = load_fixture("album_playlist.json")["tracks"]
+        payloads = [full[:3], full[:3], full]  # la tercera respuesta ya llega completa
+
+        def playlist(kwargs: dict) -> dict:
+            return {"title": "Corta", "trackCount": len(full), "tracks": payloads.pop(0)}
+
+        api = FakeApi(playlist=playlist)
+        resolver, sleeps = make_resolver(api, enrich=False)
+
+        result = resolver.resolve(
+            parse_url("https://music.youtube.com/playlist?list=PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq")
+        )
+
+        assert api.count("get_playlist") == 3
+        assert result.stats.incomplete is False
+        assert result.incomplete is False
+        assert result.stats.incomplete_retries == 2
+        assert len(result.tracks) == len(full) >= 10
+        assert sleeps  # hubo espera entre reintentos
+
+    def test_playlist_short_after_retries_stays_marked_incomplete(self) -> None:
+        full = load_fixture("album_playlist.json")["tracks"]
+        short = full[:2]
+        api = FakeApi(playlist={"title": "Corta", "trackCount": len(full), "tracks": short})
+        resolver, _ = make_resolver(api, enrich=False)
+
+        result = resolver.resolve(
+            parse_url("https://music.youtube.com/playlist?list=PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq")
+        )
+
+        assert api.count("get_playlist") == 3
+        assert result.incomplete is True
+        assert result.stats.expected == len(full)
+        assert len(result.tracks) == 2
 
     def test_no_enrich_skips_album_requests(self) -> None:
         api = FakeApi(playlist=load_fixture("playlist.json"), album=load_fixture("album.json"))
@@ -555,3 +593,107 @@ class TestProgress:
         assert seen[0] == (1, 30)
         assert seen[-1] == (30, 30)
         assert len(seen) == 30
+
+
+def watch_payload(*entries):
+    """Payload mínimo de `get_watch_playlist` con las entradas dadas."""
+    return {"tracks": list(entries), "playlistId": "RDAMVM" + entries[0]["videoId"]}
+
+
+def omv_entry(**overrides):
+    entry = {
+        "videoId": "HX3CtTLcwJk",
+        "title": "cobain (feat. Lil Tracy)",
+        "duration_seconds": 151,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV",
+        "artists": [{"name": "Lil Peep"}],
+        "album": {"name": "HELLBOY", "id": "MPREb_XJuqoI2ouSf"},
+    }
+    entry.update(overrides)
+    return entry
+
+
+def atv_candidate(**overrides):
+    candidate = {
+        "videoId": "RvWRmx6e4Vc",
+        "videoType": "MUSIC_VIDEO_TYPE_ATV",
+        "title": "cobain (feat. Lil Tracy)",
+        "duration_seconds": 151,
+        "album": {"name": "HELLBOY"},
+        "artists": [{"name": "Lil Peep"}],
+    }
+    candidate.update(overrides)
+    return candidate
+
+
+class TestCounterparts:
+    URL = "https://music.youtube.com/watch?v=HX3CtTLcwJk"
+
+    def test_omv_gets_its_atv_counterpart(self) -> None:
+        api = FakeApi(
+            watch=watch_payload(omv_entry()),
+            album={"title": "HELLBOY", "trackCount": 1, "tracks": []},
+            search=[atv_candidate()],
+        )
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url(self.URL))
+
+        track = result.tracks[0]
+        assert track.video_type == "OMV"
+        assert track.counterpart_video_id == "RvWRmx6e4Vc"
+        assert result.stats.counterpart_searches == 1
+        assert result.stats.counterpart_found == 1
+        assert api.count("search_songs") == 1
+
+    def test_atv_does_not_search(self) -> None:
+        entry = omv_entry(videoType="MUSIC_VIDEO_TYPE_ATV")
+        api = FakeApi(watch=watch_payload(entry), album={"title": "x", "tracks": []})
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url(self.URL))
+
+        assert result.tracks[0].counterpart_video_id is None
+        assert api.count("search_songs") == 0
+
+    def test_search_failure_does_not_break_resolution(self) -> None:
+        api = FakeApi(watch=watch_payload(omv_entry()), album={"title": "x", "tracks": []})
+        api.failures["search_songs"] = 1
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url(self.URL))
+
+        assert len(result.tracks) == 1
+        assert result.tracks[0].counterpart_video_id is None
+        assert result.stats.counterpart_failures == 1
+
+    def test_ambiguous_search_keeps_the_omv(self) -> None:
+        api = FakeApi(
+            watch=watch_payload(omv_entry()),
+            album={"title": "x", "tracks": []},
+            search=[atv_candidate(), atv_candidate(videoId="otroATV123")],
+        )
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url(self.URL))
+
+        assert result.tracks[0].counterpart_video_id is None
+        assert result.stats.counterpart_ambiguous == 1
+
+    def test_search_is_skipped_when_disabled(self) -> None:
+        api = FakeApi(watch=watch_payload(omv_entry()), album={"title": "x", "tracks": []})
+        resolver, _ = make_resolver(api, enrich=False)
+
+        resolver.resolve(parse_url(self.URL))
+
+        assert api.count("search_songs") == 0
+
+    def test_existing_counterpart_skips_the_search(self) -> None:
+        entry = omv_entry(counterpart={"videoId": "yaExiste1"})
+        api = FakeApi(watch=watch_payload(entry), album={"title": "x", "tracks": []})
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(parse_url(self.URL))
+
+        assert result.tracks[0].counterpart_video_id == "yaExiste1"
+        assert api.count("search_songs") == 0

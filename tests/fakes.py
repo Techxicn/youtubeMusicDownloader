@@ -21,8 +21,20 @@ def load_fixture(name: str) -> dict[str, Any]:
 class FakeApi:
     """Doble de `YTMusicClient`: registra llamadas y puede fallar a la carta."""
 
-    def __init__(self, *, watch: Any = None, album: Any = None, playlist: Any = None) -> None:
-        self.payloads = {"get_watch_playlist": watch, "get_album": album, "get_playlist": playlist}
+    def __init__(
+        self,
+        *,
+        watch: Any = None,
+        album: Any = None,
+        playlist: Any = None,
+        search: Any = None,
+    ) -> None:
+        self.payloads = {
+            "get_watch_playlist": watch,
+            "get_album": album,
+            "get_playlist": playlist,
+            "search_songs": search,
+        }
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.failures: dict[str, int] = {}
         self.errors: dict[str, Exception] = {}
@@ -37,6 +49,9 @@ class FakeApi:
             raise self.errors[name]
         payload = self.payloads[name]
         if payload is None:
+            if name == "search_songs":
+                # Búsqueda sin resultados programados: no hay contraparte ATV.
+                return []
             raise AssertionError(f"llamada inesperada a {name} con {kwargs}")
         if callable(payload):
             return payload(kwargs)
@@ -54,6 +69,9 @@ class FakeApi:
 
     def get_playlist(self, *, list_id: str, limit: int | None = None) -> Any:
         return self._call("get_playlist", {"list_id": list_id, "limit": limit})
+
+    def search_songs(self, *, query: str, limit: int = 10) -> Any:
+        return self._call("search_songs", {"query": query, "limit": limit})
 
     def count(self, name: str) -> int:
         return sum(1 for called, _ in self.calls if called == name)
