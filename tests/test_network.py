@@ -178,7 +178,9 @@ def test_download_short_album_through_the_queue(tmp_path: Path) -> None:
     summary = QueueRunner(db_file, config, source_id=saved.source_id).run()
 
     # Este álbum incluye 2 pistas con muro de edad: no son descargables sin sesión.
-    assert summary.done + summary.errors == len(result.tracks)
+    # Un fallo transitorio deja la pista en `pending` con reintento programado;
+    # también cuenta como «atendida» para no depender de la red del momento.
+    assert summary.done + summary.errors + summary.retries_scheduled == len(result.tracks)
     assert summary.done >= 12
     assert summary.errors <= 2
     assert summary.bytes_written > 10_000_000

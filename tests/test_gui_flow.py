@@ -22,7 +22,7 @@ from ytm_dl.core.locks import single_instance
 from ytm_dl.core.queue import QueueSummary
 from ytm_dl.core.resolver import ResolveResult
 from ytm_dl.core.urls import parse_url
-from ytm_dl.db import initialize_database
+from ytm_dl.db import connect, initialize_database
 from ytm_dl.db.repositories import TrackRepository
 from ytm_dl.gui import main_window as main_window_module
 from ytm_dl.gui import preview_window as preview_module
@@ -30,7 +30,7 @@ from ytm_dl.gui import settings_window as settings_module
 from ytm_dl.gui.main_window import MainWindow
 from ytm_dl.gui.preview_window import PreviewWindow
 from ytm_dl.gui.settings_window import SettingsWindow
-from ytm_dl.models import Track
+from ytm_dl.models import Track, TrackStatus
 
 pytestmark = pytest.mark.gui
 
@@ -310,3 +310,41 @@ class TestColumnsPersistence:
         header = second.table.horizontalHeader()
         assert header.sortIndicatorSection() == 5
         assert header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+
+
+class TestPreviewAllDone:
+    def test_all_tracks_done_skips_enrichment_and_says_so(
+        self, qtbot, gui_db: Config, monkeypatch
+    ) -> None:
+        from ytm_dl.gui import strings
+
+        parsed = parse_url(URL)
+        result = sample_result()
+        monkeypatch.setattr(
+            preview_module,
+            "resolve_listing",
+            lambda url: lambda progress, cancel: (parsed, result),
+        )
+        conn = connect(db_path())
+        try:
+            for track in result.tracks:
+                TrackRepository(conn).insert(
+                    Track(
+                        video_id=track.video_id,
+                        title=track.title,
+                        status=TrackStatus.DONE,
+                        file_path=str(gui_db.music_dir / f"{track.video_id}.opus"),
+                    )
+                )
+        finally:
+            conn.close()
+
+        window = PreviewWindow(URL, gui_db)
+        qtbot.addWidget(window)
+        window.show()
+        window._on_listing((parsed, result))
+
+        assert window._enriched is True
+        assert window._enrich_task is None
+        assert window.status_label.text() == strings.PREVIEW_ALL_DONE
+        assert window.enqueue_button.isEnabled() is True
