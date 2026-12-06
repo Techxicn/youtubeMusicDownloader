@@ -308,7 +308,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     upgrade_parser.set_defaults(func=cmd_library_upgrade)
 
+    gui_parser = subparsers.add_parser(
+        "gui", parents=[verbosity], help="abre la interfaz gráfica (necesita PySide6)"
+    )
+    gui_parser.set_defaults(func=cmd_gui)
+
     return parser
+
+
+def cmd_gui(args: argparse.Namespace) -> int:
+    """Abre la interfaz gráfica (PySide6 se importa solo aquí)."""
+    from ytm_dl.gui import main as gui_main
+
+    return gui_main([])
 
 
 def _concurrency(value: str) -> int:

@@ -74,6 +74,11 @@ def source_payload(
         "error": counts.get("error", 0),
         "suggestions": suggestions.count_pending(source_id=source.id or 0),
         "last_checked_at": source.last_checked_at.isoformat() if source.last_checked_at else None,
+        "last_checked_local": (
+            source.last_checked_at.astimezone().strftime("%Y-%m-%d %H:%M")
+            if source.last_checked_at
+            else None
+        ),
         "last_changed_at": source.last_changed_at.isoformat() if source.last_changed_at else None,
         "last_track_count": source.last_track_count,
         "last_check_error": source.last_check_error,
