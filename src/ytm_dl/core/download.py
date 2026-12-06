@@ -27,6 +27,13 @@ from ytm_dl.core.downloader import (
     tmp_root,
 )
 from ytm_dl.core.errors import DownloadError, PermanentDownloadError, TaggerError
+from ytm_dl.core.jobs import (
+    JobOptions,
+    inside_roots,
+    known_roots,
+    register_root,
+    resolve_job_options,
+)
 from ytm_dl.core.paths import ALBUM_FALLBACK, build_path, unique_path
 from ytm_dl.core.tagger import TagResult, tag_file
 from ytm_dl.db.repositories import TrackRepository
@@ -136,6 +143,9 @@ class DownloadService:
         *,
         audio_format: str | None = None,
         dest: Path | None = None,
+        template: str | None = None,
+        playlist_folder: str | None = None,
+        playlist_numbering: bool | None = None,
         force: bool = False,
         dry_run: bool = False,
     ) -> DownloadOutcome:
@@ -145,7 +155,17 @@ class DownloadService:
                 f"la pista {video_id} no está en la base de datos; resuelve primero su enlace"
             )
 
-        config = replace(self.config, music_dir=Path(dest)) if dest is not None else self.config
+        options = resolve_job_options(
+            self.conn,
+            track,
+            self.config,
+            dest=dest,
+            audio_format=audio_format,
+            template=template,
+            playlist_folder=playlist_folder,
+            playlist_numbering=playlist_numbering,
+        )
+        config = _config_for(options, self.config)
         target = choose_target(track)
         existing = Path(track.file_path) if track.file_path else None
 
@@ -160,7 +180,7 @@ class DownloadService:
                 track=track, target=target, path=existing, skipped=True, has_cover=True
             )
 
-        preview_format = audio_format or config.audio_format
+        preview_format = config.audio_format
         final_path = unique_path(
             build_path(
                 track, config, extension=f".{'opus' if preview_format == 'opus' else 'm4a'}"
@@ -179,9 +199,11 @@ class DownloadService:
                 tags=_preview_tags(track),
             )
 
+        if not dry_run:
+            register_root(self.conn, options.dest_root, when=self._now())
         self.tracks.update_status(video_id, TrackStatus.DOWNLOADING, when=self._now())
         try:
-            return self.process_track(track, audio_format=audio_format, dest=dest, force=force)
+            return self.process_track(track, options=options, force=force)
         except (DownloadError, TaggerError, OSError) as exc:
             self._mark_error(track, exc)
             raise
@@ -192,6 +214,10 @@ class DownloadService:
         *,
         audio_format: str | None = None,
         dest: Path | None = None,
+        template: str | None = None,
+        playlist_folder: str | None = None,
+        playlist_numbering: bool | None = None,
+        options: JobOptions | None = None,
         force: bool = False,
         progress: Callable[[float, str | None], None] | None = None,
         cancel_event: Any | None = None,
@@ -201,19 +227,30 @@ class DownloadService:
         No decide estados de error: la cola clasifica y reintenta; aquí solo se
         hace el trabajo de red/archivo y se marca `done` con las medidas.
         """
-        config = replace(self.config, music_dir=Path(dest)) if dest is not None else self.config
+        job = options or resolve_job_options(
+            self.conn,
+            track,
+            self.config,
+            dest=dest,
+            audio_format=audio_format,
+            template=template,
+            playlist_folder=playlist_folder,
+            playlist_numbering=playlist_numbering,
+        )
+        config = _config_for(job, self.config)
+        register_root(self.conn, job.dest_root, when=self._now())
         target = choose_target(track)
         workdir = self._workdir(config, track.video_id)
         try:
             audio = self.downloader.download(
                 target.video_id,
-                audio_format=audio_format or config.audio_format,
+                audio_format=job.audio_format,
                 expected_duration_s=track.duration_s,
                 workdir=workdir,
                 progress=progress,
                 cancel_event=cancel_event,
             )
-            return self._finish(track, target, audio, config, force)
+            return self._finish(track, target, audio, config, force, job)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
             remove_empty_tmp_root(Path(config.music_dir))
@@ -233,6 +270,7 @@ class DownloadService:
         audio: AudioDownload,
         config: Config,
         force: bool,
+        job: JobOptions,
     ) -> DownloadOutcome:
         final_path = unique_path(
             build_path(track, config, extension=f".{audio.extension}"),
@@ -268,7 +306,7 @@ class DownloadService:
         previous = Path(track.file_path) if track.file_path else None
         self._mover(audio.path, final_path)
         if previous is not None and previous != final_path:
-            removed = _remove_stale_file(previous, Path(config.music_dir))
+            removed = _remove_stale_file(previous, known_roots(self.conn, self.config))
             if removed:
                 log.info("Eliminado el archivo anterior de %s: %s", track.video_id, previous)
             else:
@@ -326,10 +364,22 @@ class DownloadService:
         return track.file_path is not None and Path(track.file_path) == path
 
 
-def _remove_stale_file(path: Path, music_dir: Path) -> bool:
-    """Borra el archivo antiguo de una pista re-descargada, solo dentro de music_dir."""
+def _config_for(options: JobOptions, config: Config) -> Config:
+    """Config efectiva de una descarga concreta (sin tocar la global)."""
+    return replace(
+        config,
+        music_dir=Path(options.dest_root),
+        audio_format=options.audio_format,
+        filename_template=options.template,
+        playlist_folder=options.playlist_folder,
+        playlist_numbering=options.playlist_numbering,
+    )
+
+
+def _remove_stale_file(path: Path, roots: list[Path]) -> bool:
+    """Borra el archivo antiguo de una pista re-descargada, solo dentro de raíces registradas."""
     try:
-        if not path.exists() or not path.resolve().is_relative_to(music_dir.resolve()):
+        if not path.exists() or not inside_roots(path, roots):
             return False
         path.unlink()
     except OSError as exc:  # pragma: no cover - permisos raros

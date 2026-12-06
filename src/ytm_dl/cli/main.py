@@ -155,6 +155,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--dest", metavar="DIR", default=None, help="directorio de música alternativo"
     )
     download_parser.add_argument(
+        "--template", metavar="T", default=None, help="plantilla de nombres para esta descarga"
+    )
+    download_parser.add_argument(
         "--force", action="store_true", help="vuelve a descargar aunque ya esté hecha"
     )
     download_parser.add_argument(

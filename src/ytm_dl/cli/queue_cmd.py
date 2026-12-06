@@ -172,20 +172,29 @@ def execute_queue(
         print(f"No hay pistas pendientes. Ya descargadas: {already}.")
         return 0
 
-    needed = estimate_required(conn, pending)
-    free = free_bytes(target_dir)
-    if not ignore_space and not has_room(target_dir, needed):
-        print(
-            f"error: espacio insuficiente en {target_dir}: libres {format_bytes(free)}, "
-            f"necesarios ~{format_bytes(needed)} para {pending} pistas. "
-            "Libera espacio o usa --ignore-space.",
-            file=sys.stderr,
-        )
-        return 1
+    groups = repo.pending_roots(str(target_dir))
+    free_by_root: dict[str, int] = {}
+    for root, count in groups:
+        needed = estimate_required(conn, count)
+        free = free_bytes(Path(root))
+        free_by_root[root] = free
+        if not ignore_space and not has_room(Path(root), needed):
+            print(
+                f"error: espacio insuficiente en {root}: libres {format_bytes(free)}, "
+                f"necesarios ~{format_bytes(needed)} para {count} pistas. "
+                "Libera espacio o usa --ignore-space.",
+                file=sys.stderr,
+            )
+            return 1
 
+    place = " · ".join(
+        f"{'destino' if root == str(target_dir) else root}: "
+        f"{format_bytes(free_by_root[root])} libres"
+        for root, _ in groups
+    )
     print(
         f"Cola: {pending} pendientes · {already} ya descargadas · "
-        f"concurrencia {config.concurrency} · espacio libre {format_bytes(free)}",
+        f"concurrencia {config.concurrency} · {place}",
         file=sys.stderr,
     )
     observer = CLIObserver(pending)

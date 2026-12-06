@@ -25,6 +25,7 @@ from ytm_dl.core.errors import (
     TaggerError,
     UnsupportedUrlError,
 )
+from ytm_dl.core.jobs import persist_job_options, resolve_job_options
 from ytm_dl.core.persist import SaveSummary, save_resolution
 from ytm_dl.core.resolver import ResolveResult
 from ytm_dl.core.space import estimate_required, free_bytes
@@ -169,6 +170,8 @@ def cmd_download(args: argparse.Namespace) -> int:
                     outcome = service.download_one(
                         result.tracks[0].video_id,
                         audio_format=args.format,
+                        dest=Path(args.dest).expanduser() if args.dest else None,
+                        template=args.template,
                         force=args.force,
                         dry_run=args.dry_run,
                     )
@@ -229,19 +232,20 @@ def cmd_download(args: argparse.Namespace) -> int:
                     print(line)
                 return 0
 
-            # Las opciones de la suscripción mandan sobre la configuración global
-            # (los flags explícitos de la CLI siguen ganando).
-            effective = config
-            audio_format = args.format
+            # Resolver y persistir las opciones de cada pista **al encolar**:
+            # flags explícitos > suscripción > configuración. Así la carpeta se
+            # conserva tras Ctrl+C, kill -9 o reinicio.
             dest_path = Path(args.dest).expanduser() if args.dest else None
-            source = SourceRepository(conn).get(saved.source_id)
-            if source is not None and source.subscribed:
-                from ytm_dl.cli.sub_cmd import source_options
-
-                effective, options = source_options(source, config)
-                audio_format = args.format or options.format
-                if dest_path is None and options.target_dir:
-                    dest_path = Path(options.target_dir).expanduser()
+            for track in SourceRepository(conn).list_tracks(saved.source_id):
+                resolved = resolve_job_options(
+                    conn,
+                    track,
+                    config,
+                    dest=dest_path,
+                    audio_format=args.format,
+                    template=args.template,
+                )
+                persist_job_options(conn, [track.video_id], resolved, when=utcnow())
 
             if args.force:
                 pending_now = 0
@@ -263,10 +267,8 @@ def cmd_download(args: argparse.Namespace) -> int:
             )
             return execute_queue(
                 conn,
-                effective,
+                config,
                 source_id=saved.source_id,
-                audio_format=audio_format,
-                dest=dest_path,
                 ignore_space=args.ignore_space,
             )
 
@@ -284,6 +286,8 @@ def cmd_download(args: argparse.Namespace) -> int:
                 outcome = service.download_one(
                     track.video_id,
                     audio_format=args.format,
+                    dest=Path(args.dest).expanduser() if args.dest else None,
+                    template=args.template,
                     force=args.force,
                     dry_run=args.dry_run,
                 )

@@ -67,6 +67,7 @@ class FakeService:
         *,
         audio_format: str | None = None,
         dest: Path | None = None,
+        template: str | None = None,
         force: bool = False,
         dry_run: bool = False,
     ) -> DownloadOutcome:
@@ -74,6 +75,8 @@ class FakeService:
             {
                 "video_id": video_id,
                 "audio_format": audio_format,
+                "dest": dest,
+                "template": template,
                 "force": force,
                 "dry_run": dry_run,
             }
@@ -304,6 +307,40 @@ class TestOptions:
 
         assert main(["download", "GaEG7K2xs6o", "--dest", str(destino)]) == 0
         assert patched["configs"][0].music_dir == destino
+
+    def test_dest_and_template_reach_the_download(
+        self, sandbox: Path, patched: dict[str, Any], tmp_path: Path
+    ) -> None:
+        track = Track(video_id="GaEG7K2xs6o", title="Mi Deseo")
+        conn = open_db()
+        try:
+            TrackRepository(conn).insert(track)
+        finally:
+            conn.close()
+        service = FakeService(outcome=sample_outcome(track))
+        patched["install_service"](service)
+        destino = tmp_path / "elegida"
+        destino.mkdir()
+
+        assert (
+            main(
+                [
+                    "download",
+                    "GaEG7K2xs6o",
+                    "--dest",
+                    str(destino),
+                    "--template",
+                    "{artist}/{title}",
+                    "--format",
+                    "m4a",
+                ]
+            )
+            == 0
+        )
+        call = service.calls[0]
+        assert call["dest"] == destino
+        assert call["template"] == "{artist}/{title}"
+        assert call["audio_format"] == "m4a"
 
     def test_relative_dest_is_rejected(
         self, sandbox: Path, capsys: pytest.CaptureFixture[str]

@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Final
 
 from ytm_dl.models import (
@@ -68,6 +69,12 @@ _TRACK_COLUMNS: Final = (
     "error_msg",
     "attempts",
     "wanted",
+    "target_dir",
+    "audio_format",
+    "filename_template",
+    "playlist_folder",
+    "playlist_numbering",
+    "downloaded_at",
     "created_at",
     "updated_at",
 )
@@ -117,6 +124,14 @@ def _row_to_track(row: sqlite3.Row) -> Track:
         error_msg=row["error_msg"],
         attempts=row["attempts"],
         wanted=bool(row["wanted"]),
+        target_dir=row["target_dir"],
+        audio_format=row["audio_format"],
+        filename_template=row["filename_template"],
+        playlist_folder=row["playlist_folder"],
+        playlist_numbering=(
+            bool(row["playlist_numbering"]) if row["playlist_numbering"] is not None else None
+        ),
+        downloaded_at=_optional_timestamp(row["downloaded_at"]),
         created_at=parse_timestamp(row["created_at"]),
         updated_at=parse_timestamp(row["updated_at"]),
     )
@@ -348,6 +363,7 @@ class TrackRepository:
         assignments = [
             "status = ?",
             "file_path = ?",
+            "downloaded_at = ?",
             "error_msg = NULL",
             "last_error_kind = NULL",
             "next_attempt_at = NULL",
@@ -359,6 +375,7 @@ class TrackRepository:
         params: list[Any] = [
             TrackStatus.DONE.value,
             file_path,
+            serialize_timestamp(when),
             size_bytes,
             bitrate_kbps,
             measured_duration_s,
@@ -429,6 +446,36 @@ class TrackRepository:
         if cursor.rowcount == 0:
             raise TrackNotFoundError(f"no existe la pista {video_id!r}")
 
+    def set_job_options(
+        self,
+        video_ids: Iterable[str],
+        *,
+        target_dir: str,
+        audio_format: str,
+        filename_template: str,
+        playlist_folder: str,
+        playlist_numbering: bool,
+        when: datetime,
+    ) -> int:
+        """Persiste las opciones resueltas de una descarga (para reanudar igual)."""
+        changed = 0
+        for video_id in video_ids:
+            cursor = self._conn.execute(
+                "UPDATE tracks SET target_dir = ?, audio_format = ?, filename_template = ?, "
+                "playlist_folder = ?, playlist_numbering = ?, updated_at = ? WHERE video_id = ?",
+                (
+                    target_dir,
+                    audio_format,
+                    filename_template,
+                    playlist_folder,
+                    int(playlist_numbering),
+                    serialize_timestamp(when),
+                    video_id,
+                ),
+            )
+            changed += int(cursor.rowcount or 0)
+        return changed
+
     def set_wanted(self, video_ids: Iterable[str], *, wanted: bool, when: datetime) -> int:
         """Marca pistas como «encoladas» o solo «conocidas» (sin descargar)."""
         changed = 0
@@ -458,6 +505,18 @@ class TrackRepository:
             "SELECT status, COUNT(*) AS total FROM tracks GROUP BY status"
         ).fetchall()
         return {str(row["status"]): int(row["total"]) for row in rows}
+
+    def pending_roots(self, default_root: str) -> list[tuple[str, int]]:
+        """Pendientes agrupadas por raíz de destino efectiva (para el espacio libre)."""
+        rows = self._conn.execute(
+            "SELECT COALESCE(NULLIF(t.target_dir, ''), ?) AS root, COUNT(*) AS n "
+            "FROM tracks AS t WHERE t.status = ? AND t.wanted = 1 "
+            "AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
+            "    WHERE s.video_id = t.video_id AND s.accepted_at IS NULL) "
+            "GROUP BY root ORDER BY root",
+            (default_root, TrackStatus.PENDING.value),
+        ).fetchall()
+        return [(row["root"], int(row["n"])) for row in rows]
 
     def pending_count(
         self, *, source_id: int | None = None, video_ids: Sequence[str] | None = None
@@ -547,6 +606,12 @@ class TrackRepository:
             track.error_msg,
             int(track.attempts),
             int(track.wanted),
+            track.target_dir,
+            track.audio_format,
+            track.filename_template,
+            track.playlist_folder,
+            None if track.playlist_numbering is None else int(track.playlist_numbering),
+            serialize_timestamp(track.downloaded_at) if track.downloaded_at else None,
             serialize_timestamp(track.created_at),
             serialize_timestamp(track.updated_at),
         )
@@ -626,6 +691,18 @@ class SourceRepository:
             raise RepositoryError(
                 f"no se pudo vincular la pista {video_id!r} a la fuente {source_id}: {exc}"
             ) from exc
+
+    def set_target_dir(self, source_id: int, target_dir: Path | str, *, when: datetime) -> None:
+        self._conn.execute(
+            "UPDATE sources SET target_dir = ?, updated_at = ? WHERE id = ?",
+            (str(Path(target_dir).expanduser()), serialize_timestamp(when), source_id),
+        )
+
+    def set_options(self, source_id: int, options_json: str, *, when: datetime) -> None:
+        self._conn.execute(
+            "UPDATE sources SET options_json = ?, updated_at = ? WHERE id = ?",
+            (options_json, serialize_timestamp(when), source_id),
+        )
 
     def list_tracks(self, source_id: int) -> list[Track]:
         """Pistas de una fuente en el orden de la lista original."""
@@ -901,8 +978,27 @@ class SuggestionRepository:
         return changed
 
 
+class DestRootRepository:
+    """Raíces de destino usadas por las descargas (para borrados controlados)."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def register(self, path: Path, *, when: datetime | None = None) -> None:
+        moment = when or utcnow()
+        self._conn.execute(
+            "INSERT INTO dest_roots (path, created_at) VALUES (?, ?) ON CONFLICT (path) DO NOTHING",
+            (str(Path(path)), serialize_timestamp(moment)),
+        )
+
+    def all(self) -> list[Path]:
+        rows = self._conn.execute("SELECT path FROM dest_roots ORDER BY path").fetchall()
+        return [Path(row["path"]) for row in rows]
+
+
 __all__ = [
     "UNSET",
+    "DestRootRepository",
     "RepositoryError",
     "SourceNotFoundError",
     "SourceRepository",

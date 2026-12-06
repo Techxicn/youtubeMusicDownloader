@@ -143,7 +143,7 @@ class TestMigrationV2:
     """La migración 2 añade columnas sin perder los datos de una base v1."""
 
     def test_schema_version_is_current(self) -> None:
-        assert SCHEMA_VERSION == 6
+        assert SCHEMA_VERSION == 7
 
     def test_v1_database_is_upgraded_without_losing_rows(self, tmp_path: Path) -> None:
         path = tmp_path / "v1.db"

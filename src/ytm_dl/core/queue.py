@@ -34,6 +34,7 @@ from ytm_dl.core.errors import (
     TaggerError,
     TransientDownloadError,
 )
+from ytm_dl.core.jobs import known_roots, resolve_job_options
 from ytm_dl.core.space import MIN_FREE_BYTES, SpaceGuard
 from ytm_dl.db.connection import connect
 from ytm_dl.db.repositories import TrackRepository
@@ -397,6 +398,7 @@ class QueueRunner:
             on_cooldown=self._on_cooldown,
         )
         self.space = space_guard or SpaceGuard(Path(dest or config.music_dir))
+        self._space_guards: dict[Path, SpaceGuard] = {Path(dest or config.music_dir): self.space}
         self.breaker_threshold = max(1, breaker_threshold)
         self.summary = QueueSummary()
         self._lock = threading.Lock()
@@ -433,19 +435,22 @@ class QueueRunner:
     def _recover_if_needed(self) -> None:
         conn = connect(self.db_path)
         try:
-            report = recover(conn, Path(self.config.music_dir), self._clock())
+            roots = known_roots(conn, self.config)
+            for root in roots:
+                report = recover(conn, root, self._clock())
+                self.summary.recovered += report.recovered
+                self.summary.cleaned_temp += report.cleaned
         finally:
             conn.close()
-        self.summary.recovered = report.recovered
-        self.summary.cleaned_temp = report.cleaned
-        if report.recovered:
-            log.info("Recuperadas %d pistas que quedaron a medias", report.recovered)
+        if self.summary.recovered:
+            log.info("Recuperadas %d pistas que quedaron a medias", self.summary.recovered)
 
     def _requeue_leftovers(self) -> None:
         conn = connect(self.db_path)
         try:
             TrackRepository(conn).recover_downloading(self._clock())
-            cleanup_tmp(Path(self.config.music_dir))
+            for root in known_roots(conn, self.config):
+                cleanup_tmp(root)
         finally:
             conn.close()
 
@@ -458,8 +463,6 @@ class QueueRunner:
             while True:
                 self.controller.checkpoint()
                 self.gate.wait(self.controller)
-                if not self._space_ok():
-                    break
                 with self.gate.slot():
                     self.rate_limiter.wait()
                     if self.controller.stop_requested:
@@ -468,6 +471,11 @@ class QueueRunner:
                         self._clock(), source_id=self.source_id, video_ids=self.video_ids
                     )
                     if track is None:
+                        break
+                    # El espacio se evalúa sobre la raíz **efectiva** de esta pista.
+                    job = resolve_job_options(conn, track, self.config)
+                    if not self._space_ok(job.dest_root):
+                        repo.requeue(track.video_id, when=self._clock())
                         break
                     self._process(service, repo, track)
         except StopRequested:
@@ -490,8 +498,14 @@ class QueueRunner:
             self._covers = CoverFetcher()
         return self._covers
 
-    def _space_ok(self) -> bool:
-        if self.space.ok():
+    def _space_ok(self, root: Path | None = None) -> bool:
+        guard = self.space
+        if root is not None:
+            guard = self._space_guards.get(root)
+            if guard is None:
+                guard = SpaceGuard(root)
+                self._space_guards[root] = guard
+        if guard.ok():
             return True
         self.controller.request_stop(reason=SPACE_MESSAGE)
         log.error("Se detiene la cola: %s", SPACE_MESSAGE)

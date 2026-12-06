@@ -155,6 +155,7 @@ SETTINGS_PAUSE_MAX: Final = "Pausa máxima (s)"
 SETTINGS_FORMAT: Final = "Formato de audio"
 SETTINGS_RETRIES: Final = "Reintentos por canción"
 SETTINGS_SAVE: Final = "Guardar"
+CONFIG_RELOADED: Final = "Ajustes guardados: se aplican a las próximas descargas."
 SETTINGS_SAVED: Final = "Ajustes guardados en {path}"
 SETTINGS_SAVED_HINT: Final = (
     "La concurrencia y las pausas se aplican la próxima vez que inicies la cola."

@@ -14,6 +14,8 @@ import sqlite3
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ytm_dl.config import Config
+from ytm_dl.core.jobs import persist_job_options, resolve_job_options
 from ytm_dl.core.resolver import ResolveResult
 from ytm_dl.core.subscriptions import (
     SubscriptionOptions,
@@ -46,6 +48,7 @@ def enqueue_selection(
     result: ResolveResult,
     selected_ids: list[str] | set[str] | tuple[str, ...],
     *,
+    config: Config,
     subscribe_to: bool = False,
     options: SubscriptionOptions | None = None,
     when: datetime | None = None,
@@ -88,6 +91,19 @@ def enqueue_selection(
                 continue
             tracks.upsert_metadata(replace(track, updated_at=moment))
             links.upsert_seen(source_id, track.video_id, position=position, when=moment)
+
+    # Resolver y persistir las opciones de **cada** pista al encolar: así una
+    # interrupción o un reinicio no pierden la carpeta/formato elegidos.
+    overrides = {
+        "dest": options.target_dir if options else None,
+        "audio_format": options.format if options else None,
+        "template": options.template if options else None,
+        "playlist_folder": options.playlist_folder if options else None,
+        "playlist_numbering": options.playlist_numbering if options else None,
+    }
+    for track in chosen:
+        resolved = resolve_job_options(conn, track, config, **overrides)
+        persist_job_options(conn, [track.video_id], resolved, when=moment)
 
     queued = 0
     skipped_done = 0

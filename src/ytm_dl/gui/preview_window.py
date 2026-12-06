@@ -271,6 +271,7 @@ class PreviewWindow(QWidget):
                 self._parsed,
                 self._result,
                 selected,
+                config=self.config,
                 subscribe_to=self.subscribe_check.isChecked(),
                 options=options,
             )
@@ -282,6 +283,15 @@ class PreviewWindow(QWidget):
         self.enqueued.emit(summary)
         save_geometry(self, "preview")
         self.close()
+
+    def update_config(self, config: Config) -> None:
+        """Recarga la configuración efectiva tras guardar Ajustes."""
+        self.config = config
+        self.format_combo.setCurrentText(config.audio_format)
+        self.dest_edit.setPlaceholderText(str(config.music_dir))
+        self.template_edit.setPlaceholderText(config.filename_template)
+        if hasattr(self, "playlist_check"):
+            self.playlist_check.setChecked(config.playlist_folder != "off")
 
     def _browse_dest(self) -> None:
         folder = QFileDialog.getExistingDirectory(

@@ -124,6 +124,7 @@ def enqueue_task(
     result: ResolveResult,
     selected_ids: list[str],
     *,
+    config: Config,
     subscribe_to: bool,
     options: SubscriptionOptions | None,
 ) -> Callable[[ProgressFn, threading.Event], Any]:
@@ -135,6 +136,7 @@ def enqueue_task(
                 parsed,
                 result,
                 selected_ids,
+                config=config,
                 subscribe_to=subscribe_to,
                 options=options,
                 when=utcnow(),

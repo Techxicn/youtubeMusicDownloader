@@ -27,6 +27,9 @@ DB_FILENAME: Final = "ytm-dl.db"
 
 DEFAULT_FILENAME_TEMPLATE: Final = "{album_artist}/{album} ({year})/{track:02d} - {title}"
 SUPPORTED_AUDIO_FORMATS: Final = ("opus", "m4a")
+#: Modos de la carpeta extra de cada playlist (fase 6b).
+PLAYLIST_FOLDERS: Final = ("off", "hardlink", "copy")
+DEFAULT_PLAYLIST_FOLDER: Final = "hardlink"
 MIN_CONCURRENCY: Final = 1
 MAX_CONCURRENCY: Final = 3
 MAX_RETRIES_LIMIT: Final = 10
@@ -51,6 +54,8 @@ CONFIG_FIELDS: Final = (
     "pause_max_s",
     "audio_format",
     "max_retries",
+    "playlist_folder",
+    "playlist_numbering",
 )
 
 ORIGIN_DEFAULT: Final = "defecto"
@@ -130,6 +135,10 @@ class Config:
     pause_max_s: float = 4.0
     audio_format: str = "opus"
     max_retries: int = 3
+    #: Carpeta extra por playlist: `off`, `hardlink` (por defecto) o `copy`.
+    playlist_folder: str = DEFAULT_PLAYLIST_FOLDER
+    #: Prefijo numérico `001 - ` en la carpeta de la playlist.
+    playlist_numbering: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.music_dir, Path):
@@ -187,6 +196,15 @@ class Config:
                 f"max_retries debe estar entre 0 y {MAX_RETRIES_LIMIT} "
                 f"(valor recibido: {self.max_retries})"
             )
+
+        if self.playlist_folder not in PLAYLIST_FOLDERS:
+            allowed = ", ".join(PLAYLIST_FOLDERS)
+            raise ConfigError(
+                f"playlist_folder debe ser uno de: {allowed} "
+                f"(valor recibido: {self.playlist_folder!r})"
+            )
+        if not isinstance(self.playlist_numbering, bool):
+            raise ConfigError("playlist_numbering debe ser true o false en config.toml")
 
     def _validate_template(self) -> None:
         template = self.filename_template
@@ -248,6 +266,14 @@ def _expect_str(name: str, value: Any) -> str:
     return value
 
 
+def _expect_bool(name: str, value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(
+            f"{name} debe ser true o false en config.toml (valor recibido: {value!r})"
+        )
+    return value
+
+
 def _expect_path(name: str, value: Any) -> Path:
     text = _expect_str(name, value)
     if not text.strip():
@@ -263,6 +289,8 @@ _CONVERTERS = {
     "pause_max_s": _expect_float,
     "audio_format": _expect_str,
     "max_retries": _expect_int,
+    "playlist_folder": _expect_str,
+    "playlist_numbering": _expect_bool,
 }
 
 
@@ -384,10 +412,12 @@ __all__ = [
     "APP_NAME",
     "CONFIG_FIELDS",
     "DEFAULT_FILENAME_TEMPLATE",
+    "DEFAULT_PLAYLIST_FOLDER",
     "MAX_CONCURRENCY",
     "MIN_CONCURRENCY",
     "ORIGIN_DEFAULT",
     "ORIGIN_FILE",
+    "PLAYLIST_FOLDERS",
     "SUPPORTED_AUDIO_FORMATS",
     "TEMPLATE_FIELDS",
     "Config",

@@ -96,6 +96,14 @@ class Track:
     attempts: int = 0
     #: False = conocida (vinculada a una fuente) pero no encolada por el usuario.
     wanted: bool = True
+    #: Opciones resueltas **al encolar** (sobreviven a interrupciones y reinicios).
+    target_dir: str | None = None
+    audio_format: str | None = None
+    filename_template: str | None = None
+    playlist_folder: str | None = None
+    playlist_numbering: bool | None = None
+    #: Cuándo se marcó `done` (para ordenar por fecha de descarga).
+    downloaded_at: datetime | None = None
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)
 

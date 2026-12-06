@@ -266,3 +266,17 @@ class TestSettingsWindow:
         symbols = [window.doctor_table.item(row, 0).text() for row in range(3)]
         assert symbols == ["✔", "✘", "○"]
         assert "1 verificación" in window.doctor_status.text()
+
+
+class TestConfigReload:
+    def test_saving_settings_reloads_the_effective_config(self, qtbot, gui_db: Config) -> None:
+        window = MainWindow(gui_db)
+        qtbot.addWidget(window)
+        window.show()
+
+        window.open_settings()
+        nueva = gui_db.__class__(music_dir=gui_db.music_dir / "Otra", audio_format="m4a")
+        window._settings_window.config_saved.emit(nueva)
+
+        assert window.config is nueva
+        assert window.config.audio_format == "m4a"

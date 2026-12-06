@@ -546,8 +546,22 @@ class MainWindow(QMainWindow):
 
         if self._settings_window is None or not _alive(self._settings_window):
             self._settings_window = SettingsWindow()
+            self._settings_window.config_saved.connect(self._on_config_saved)
         self._settings_window.show()
         self._settings_window.raise_()
+
+    def _on_config_saved(self, config: object) -> None:
+        """Ajustes guardados: recargar sin reiniciar (la causa del bug de carpeta)."""
+        if not isinstance(config, Config):
+            return
+        self.config = config
+        for window in self._preview_windows:
+            if _alive(window) and hasattr(window, "update_config"):
+                window.update_config(config)
+        if self._subscriptions_window is not None and _alive(self._subscriptions_window):
+            self._subscriptions_window.config = config
+        self.reconcile()
+        self.statusBar().showMessage(strings.CONFIG_RELOADED, 6000)
 
     def retry_errors(self) -> None:
         conn = connect(db_path())

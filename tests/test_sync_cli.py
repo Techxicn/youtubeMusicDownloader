@@ -247,8 +247,15 @@ class TestOptionsOnPlainDownload:
 
         assert main(["download", PLAYLIST_URL]) == 0
 
-        assert queue_spy and queue_spy[0]["audio_format"] == "m4a"
-        assert queue_spy[0]["config"].audio_format == "m4a"
+        # La opción se resuelve **al encolar** y se persiste por pista, para que
+        # sobreviva a interrupciones; la cola ya no recibe el formato como flag.
+        assert queue_spy and queue_spy[0].get("audio_format") is None
+        conn, _, _ = initialize_database(db_path())
+        try:
+            stored = TrackRepository(conn).get("aaa11111111")
+        finally:
+            conn.close()
+        assert stored is not None and stored.audio_format == "m4a"
 
 
 class TestSubListAndRemove:
@@ -456,7 +463,7 @@ class TestQueueStatusJson:
 
         assert main(["queue", "status", "--json"]) == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["schema_version"] == 6
+        assert data["schema_version"] == 7
         assert data["counts"]["pending"] == 3
         assert data["sources"][0]["title"] == "Lista"
         assert data["sources"][0]["tracks"] == 3

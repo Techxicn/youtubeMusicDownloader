@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from fakes import FakeApi
-from ytm_dl.config import db_path
+from ytm_dl.config import Config, db_path
 from ytm_dl.core.enqueue import enqueue_selection
 from ytm_dl.core.resolver import Resolver
 from ytm_dl.core.subscriptions import SubscriptionOptions
@@ -63,7 +63,9 @@ class TestEnqueueSelection:
     def test_only_selected_tracks_are_queued(self, conn, resolved) -> None:
         parsed, result = resolved
 
-        summary = enqueue_selection(conn, parsed, result, ["aaa11111111", "ccc33333333"], when=NOW)
+        summary = enqueue_selection(
+            conn, parsed, result, ["aaa11111111", "ccc33333333"], config=Config(), when=NOW
+        )
 
         assert summary.queued == 2
         assert summary.skipped_done == 0
@@ -84,6 +86,7 @@ class TestEnqueueSelection:
             parsed,
             result,
             ["aaa11111111"],
+            config=Config(),
             subscribe_to=True,
             options=SubscriptionOptions(format="m4a"),
             when=NOW,
@@ -111,7 +114,9 @@ class TestEnqueueSelection:
             tracks.upsert_metadata(track)
         tracks.mark_done("aaa11111111", file_path="/tmp/a.opus", when=NOW)
 
-        summary = enqueue_selection(conn, parsed, result, ["aaa11111111", "bbb22222222"], when=NOW)
+        summary = enqueue_selection(
+            conn, parsed, result, ["aaa11111111", "bbb22222222"], config=Config(), when=NOW
+        )
 
         assert summary.skipped_done == 1
         assert summary.queued == 1
@@ -120,13 +125,15 @@ class TestEnqueueSelection:
     def test_empty_selection_is_an_error(self, conn, resolved) -> None:
         parsed, result = resolved
         with pytest.raises(ValueError):
-            enqueue_selection(conn, parsed, result, [], when=NOW)
+            enqueue_selection(conn, parsed, result, [], config=Config(), when=NOW)
 
 
 class TestWantedFilter:
     def test_unwanted_tracks_are_skipped_by_the_queue(self, conn, resolved) -> None:
         parsed, result = resolved
-        enqueue_selection(conn, parsed, result, ["aaa11111111"], subscribe_to=True, when=NOW)
+        enqueue_selection(
+            conn, parsed, result, ["aaa11111111"], config=Config(), subscribe_to=True, when=NOW
+        )
         tracks = TrackRepository(conn)
 
         assert tracks.pending_count() == 1

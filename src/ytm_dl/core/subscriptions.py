@@ -16,7 +16,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final
 
-from ytm_dl.config import SUPPORTED_AUDIO_FORMATS, Config, ConfigError
+from ytm_dl.config import (
+    DEFAULT_PLAYLIST_FOLDER,
+    PLAYLIST_FOLDERS,
+    SUPPORTED_AUDIO_FORMATS,
+    Config,
+    ConfigError,
+)
 from ytm_dl.core.persist import save_resolution
 from ytm_dl.core.resolver import ResolveResult
 from ytm_dl.core.urls import ParsedUrl
@@ -25,7 +31,7 @@ from ytm_dl.models import SourceType, utcnow
 
 #: Solo se pueden suscribir listas comparables entre ejecuciones.
 SUBSCRIBABLE_TYPES: Final = (SourceType.PLAYLIST, SourceType.ALBUM)
-OPTIONS_KEYS: Final = ("format", "template")
+OPTIONS_KEYS: Final = ("format", "template", "playlist_folder", "playlist_numbering")
 
 
 class SubscriptionError(Exception):
@@ -39,6 +45,8 @@ class SubscriptionOptions:
     format: str = "opus"
     template: str | None = None
     target_dir: str | None = None
+    playlist_folder: str = DEFAULT_PLAYLIST_FOLDER
+    playlist_numbering: bool = False
 
     def __post_init__(self) -> None:
         if self.format not in SUPPORTED_AUDIO_FORMATS:
@@ -52,6 +60,13 @@ class SubscriptionOptions:
                 raise SubscriptionError(f"plantilla no válida: {exc}") from exc
         if self.target_dir is not None and not str(self.target_dir).strip():
             raise SubscriptionError("la carpeta de destino no puede estar vacía")
+        if self.playlist_folder not in PLAYLIST_FOLDERS:
+            allowed = ", ".join(PLAYLIST_FOLDERS)
+            raise SubscriptionError(
+                f"carpeta de playlist no válida: {self.playlist_folder!r}; usa: {allowed}"
+            )
+        if not isinstance(self.playlist_numbering, bool):
+            raise SubscriptionError("playlist_numbering debe ser true o false")
 
     @classmethod
     def from_json(cls, raw: str | None, *, target_dir: str | None = None) -> SubscriptionOptions:
@@ -75,12 +90,18 @@ class SubscriptionOptions:
             format=str(data.get("format") or "opus"),
             template=data.get("template"),
             target_dir=target_dir,
+            playlist_folder=str(data.get("playlist_folder") or DEFAULT_PLAYLIST_FOLDER),
+            playlist_numbering=bool(data.get("playlist_numbering", False)),
         )
 
     def to_json(self) -> str:
-        payload = {"format": self.format}
+        payload: dict[str, Any] = {"format": self.format}
         if self.template:
             payload["template"] = self.template
+        if self.playlist_folder != DEFAULT_PLAYLIST_FOLDER:
+            payload["playlist_folder"] = self.playlist_folder
+        if self.playlist_numbering:
+            payload["playlist_numbering"] = True
         return json.dumps(payload, ensure_ascii=False, sort_keys=True)
 
     def apply(self, config: Config) -> Config:
@@ -93,6 +114,8 @@ class SubscriptionOptions:
             config,
             audio_format=self.format,
             filename_template=self.template or config.filename_template,
+            playlist_folder=self.playlist_folder,
+            playlist_numbering=self.playlist_numbering,
         )
 
 

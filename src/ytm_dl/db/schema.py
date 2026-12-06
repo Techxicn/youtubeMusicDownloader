@@ -169,11 +169,36 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
             "CREATE INDEX IF NOT EXISTS idx_tracks_wanted ON tracks (status, wanted)",
         ),
     ),
+    Migration(
+        version=7,
+        description="opciones por descarga, raíces de destino y fecha de descarga (fase 6b)",
+        statements=(
+            "ALTER TABLE tracks ADD COLUMN downloaded_at TEXT",
+            "ALTER TABLE tracks ADD COLUMN target_dir TEXT",
+            "ALTER TABLE tracks ADD COLUMN audio_format TEXT "
+            "CHECK (audio_format IS NULL OR audio_format IN ('opus', 'm4a'))",
+            "ALTER TABLE tracks ADD COLUMN filename_template TEXT",
+            "ALTER TABLE tracks ADD COLUMN playlist_folder TEXT "
+            "CHECK (playlist_folder IS NULL OR playlist_folder IN ('off', 'hardlink', 'copy'))",
+            "ALTER TABLE tracks ADD COLUMN playlist_numbering INTEGER "
+            "CHECK (playlist_numbering IS NULL OR playlist_numbering IN (0, 1))",
+            "CREATE INDEX IF NOT EXISTS idx_tracks_downloaded ON tracks (downloaded_at)",
+            """
+            CREATE TABLE IF NOT EXISTS dest_roots (
+                path       TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                CHECK (length(trim(path)) > 0)
+            )
+            """,
+            "UPDATE tracks SET downloaded_at = updated_at "
+            "WHERE status = 'done' AND downloaded_at IS NULL",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)
 
-EXPECTED_TABLES: Final = ("tracks", "sources", "source_tracks", "suggestions")
+EXPECTED_TABLES: Final = ("tracks", "sources", "source_tracks", "suggestions", "dest_roots")
 
 
 def current_version(conn: sqlite3.Connection) -> int:
