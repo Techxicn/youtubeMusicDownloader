@@ -183,17 +183,17 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.setItemDelegateForColumn(4, ProgressDelegate(self.table))
         header = self.table.horizontalHeader()
-        header.setStretchLastSection(False)
+        header.setStretchLastSection(True)
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setColumnWidth(0, 28)
         for column, width in (
-            (1, 190),
-            (2, 320),
-            (3, 250),
-            (4, 130),
-            (5, 110),
-            (6, 200),
-            (7, 150),
+            (1, 160),
+            (2, 300),
+            (3, 190),
+            (4, 110),
+            (5, 100),
+            (6, 150),
+            (7, 140),
             (8, 320),
             (9, 80),
         ):
@@ -682,13 +682,13 @@ class MainWindow(QMainWindow):
     def _default_widths() -> dict[int, int]:
         return {
             0: 28,
-            1: 190,
-            2: 320,
-            3: 250,
-            4: 130,
-            5: 110,
-            6: 200,
-            7: 150,
+            1: 160,
+            2: 300,
+            3: 190,
+            4: 110,
+            5: 100,
+            6: 150,
+            7: 140,
             8: 320,
             9: 80,
         }

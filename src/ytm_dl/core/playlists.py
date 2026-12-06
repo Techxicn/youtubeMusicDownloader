@@ -113,7 +113,10 @@ def _extension(track: Track) -> str:
 def link_name(track: Track, position: int, *, numbering: bool) -> str:
     stem = _track_title(track)
     if numbering:
-        stem = f"{position + 1:03d} - {stem}"
+        # `source_tracks.position` es 1-based; las llamadas internas con 0-based
+        # (primera pista) también empiezan en 001.
+        index = position if position >= 1 else 1
+        stem = f"{index:03d} - {stem}"
     return sanitize_segment(f"{stem}.{_extension(track)}")
 
 

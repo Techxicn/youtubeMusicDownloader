@@ -60,6 +60,9 @@ def prepare_database() -> None:
 def main() -> int:
     prepare_database()
     os.environ["XDG_DATA_HOME"] = str(WORK_XDG)
+    # Ajustes (QSettings) en la caché: no se toca la configuración del usuario.
+    (SCRATCH / "cfg").mkdir(parents=True, exist_ok=True)
+    os.environ["XDG_CONFIG_HOME"] = str(SCRATCH / "cfg")
     sys.path.insert(0, str(ROOT / "src"))
 
     from PySide6.QtCore import QObject, Signal
@@ -142,6 +145,24 @@ def main() -> int:
     main_window.show()
     app.processEvents()
     main_window.grab().save(str(CAPTURES / "01_principal.png"))
+
+    # Orden por «Descargada» (descendente y ascendente) y columna «Carpeta».
+    from PySide6.QtCore import Qt
+
+    main_window.table.sortByColumn(7, Qt.SortOrder.DescendingOrder)
+    app.processEvents()
+    main_window.grab().save(str(CAPTURES / "06_descargada_desc.png"))
+    main_window.table.sortByColumn(7, Qt.SortOrder.AscendingOrder)
+    app.processEvents()
+    main_window.grab().save(str(CAPTURES / "07_descargada_asc.png"))
+    main_window.resize(1520, 820)
+    main_window.table.setColumnHidden(8, False)
+    main_window.table.setColumnWidth(6, 150)
+    main_window.table.setColumnWidth(8, 480)
+    main_window.table.sortByColumn(7, Qt.SortOrder.DescendingOrder)
+    app.processEvents()
+    main_window.grab().save(str(CAPTURES / "08_carpeta.png"))
+    main_window.resize(1180, 720)
 
     # ---------------------------------------------------------------- vista previa
     url = "https://music.youtube.com/playlist?list=PLnmGglTWI8qttk2Dsmftf7CW4dKvesiTq"
