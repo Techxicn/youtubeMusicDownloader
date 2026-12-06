@@ -16,6 +16,7 @@ from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
 from ytm_dl.cli.db_cmd import cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
 from ytm_dl.cli.download_cmd import cmd_download
+from ytm_dl.cli.library_cmd import cmd_library_upgrade
 from ytm_dl.cli.queue_cmd import (
     cmd_queue_retry,
     cmd_queue_run,
@@ -288,6 +289,24 @@ def build_parser() -> argparse.ArgumentParser:
     sync_parser.add_argument("--source", metavar="ID|URL", default=None, help="filtra por fuente")
     sync_parser.add_argument("--no-run", action="store_true", help="acepta pero no ejecuta la cola")
     sync_parser.set_defaults(func=cmd_sync_entry)
+
+    library_parser = subparsers.add_parser(
+        "library", help="audita y mejora la biblioteca ya descargada"
+    )
+    library_actions = library_parser.add_subparsers(dest="library_action", metavar="ACCIÓN")
+    library_actions.required = True
+    upgrade_parser = library_actions.add_parser(
+        "upgrade",
+        parents=[verbosity],
+        help="re-descarga en audio oficial las pistas que aún eran videoclip",
+    )
+    upgrade_parser.add_argument(
+        "--dry-run", action="store_true", help="solo informa de lo que cambiaría"
+    )
+    upgrade_parser.add_argument(
+        "--ignore-space", action="store_true", help="no comprobar el espacio libre"
+    )
+    upgrade_parser.set_defaults(func=cmd_library_upgrade)
 
     return parser
 

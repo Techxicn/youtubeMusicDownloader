@@ -63,12 +63,14 @@ def build_runner(
     dest: Path | None,
     observer: CLIObserver,
     controller: QueueController,
+    video_ids: tuple[str, ...] | None = None,
 ) -> QueueRunner:
     """Fábrica del ejecutor real (las pruebas la sustituyen)."""
     return QueueRunner(
         db_file,
         config,
         source_id=source_id,
+        video_ids=video_ids,
         audio_format=audio_format,
         dest=dest,
         observer=observer,
@@ -154,6 +156,7 @@ def execute_queue(
     config: Config,
     *,
     source_id: int | None = None,
+    video_ids: tuple[str, ...] | None = None,
     audio_format: str | None = None,
     dest: Path | None = None,
     ignore_space: bool = False,
@@ -161,7 +164,7 @@ def execute_queue(
 ) -> int:
     """Ejecuta la cola para un ámbito y devuelve el código de salida."""
     repo = TrackRepository(conn)
-    pending = repo.pending_count(source_id=source_id)
+    pending = repo.pending_count(source_id=source_id, video_ids=video_ids)
     already = repo.count_done(source_id=source_id)
     target_dir = Path(dest or config.music_dir)
 

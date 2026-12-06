@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, Final
@@ -274,7 +274,13 @@ class TrackRepository:
             raise TrackNotFoundError(f"no existe la pista {video_id!r}")
 
     # ------------------------------------------------------- cola (fase 4)
-    def claim_next(self, now: datetime, *, source_id: int | None = None) -> Track | None:
+    def claim_next(
+        self,
+        now: datetime,
+        *,
+        source_id: int | None = None,
+        video_ids: Sequence[str] | None = None,
+    ) -> Track | None:
         """Reclama atómicamente la siguiente pista lista (`pending` y vencida).
 
         Una sola sentencia `UPDATE … RETURNING`: dos hilos nunca obtienen la
@@ -304,6 +310,12 @@ class TrackRepository:
                 "AND video_id IN (SELECT video_id FROM source_tracks WHERE source_id = ?) "
             )
             params.append(source_id)
+        if video_ids is not None:
+            if not video_ids:
+                return None
+            placeholders = ", ".join("?" for _ in video_ids)
+            source_filter += f"AND video_id IN ({placeholders}) "
+            params.extend(video_ids)
         row = self._conn.execute(sql.format(source_filter=source_filter), params).fetchone()
         return _row_to_track(row) if row is not None else None
 
@@ -423,12 +435,24 @@ class TrackRepository:
         ).fetchall()
         return {str(row["status"]): int(row["total"]) for row in rows}
 
-    def pending_count(self, *, source_id: int | None = None) -> int:
+    def pending_count(
+        self, *, source_id: int | None = None, video_ids: Sequence[str] | None = None
+    ) -> int:
         """Pistas en `pending` descargables (sin sugerencias sin confirmar)."""
         queued = (
             "t.status = ? AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
             "WHERE s.video_id = t.video_id AND s.accepted_at IS NULL)"
         )
+        if video_ids is not None:
+            if not video_ids:
+                return 0
+            placeholders = ", ".join("?" for _ in video_ids)
+            row = self._conn.execute(
+                f"SELECT COUNT(*) FROM tracks AS t WHERE {queued} "
+                f"AND t.video_id IN ({placeholders})",
+                (TrackStatus.PENDING.value, *video_ids),
+            ).fetchone()
+            return int(row[0]) if row is not None else 0
         if source_id is None:
             row = self._conn.execute(
                 f"SELECT COUNT(*) FROM tracks AS t WHERE {queued}", (TrackStatus.PENDING.value,)

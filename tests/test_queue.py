@@ -379,6 +379,28 @@ class TestRunBasics:
         assert len(set(service.processed)) == 20
         assert all(attempts == 1 for attempts in service.attempts.values())
 
+    def test_video_id_filter_processes_only_those(self, queue_env: tuple[Path, Config]) -> None:
+        db_path, config = queue_env
+        insert_tracks(db_path, ["aaa11111111", "bbb22222222", "ccc33333333"])
+        service = FakeService()
+        runner = make_runner(db_path, config, FakeClock(), service, video_ids=["bbb22222222"])
+
+        summary = runner.run()
+
+        assert summary.done == 1
+        assert service.processed == ["bbb22222222"]
+        assert status_of(db_path, "aaa11111111").status is TrackStatus.PENDING
+        assert status_of(db_path, "ccc33333333").status is TrackStatus.PENDING
+
+    def test_empty_video_id_filter_processes_nothing(self, queue_env: tuple[Path, Config]) -> None:
+        db_path, config = queue_env
+        insert_tracks(db_path, ["aaa11111111"])
+
+        summary = make_runner(db_path, config, FakeClock(), FakeService(), video_ids=[]).run()
+
+        assert summary.done == 0
+        assert status_of(db_path, "aaa11111111").status is TrackStatus.PENDING
+
     def test_source_filter_only_processes_that_source(self, queue_env: tuple[Path, Config]) -> None:
         db_path, config = queue_env
         insert_tracks(db_path, ["aaa11111111", "bbb22222222"])

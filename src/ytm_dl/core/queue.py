@@ -17,7 +17,7 @@ import random
 import sqlite3
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -351,6 +351,7 @@ class QueueRunner:
         config: Config,
         *,
         source_id: int | None = None,
+        video_ids: Sequence[str] | None = None,
         audio_format: str | None = None,
         dest: Path | None = None,
         observer: QueueObserver | None = None,
@@ -370,6 +371,7 @@ class QueueRunner:
         self.db_path = Path(db_path)
         self.config = config
         self.source_id = source_id
+        self.video_ids = tuple(video_ids) if video_ids is not None else None
         self.audio_format = audio_format
         self.dest = dest
         self.observer = observer or NullObserver()
@@ -462,7 +464,9 @@ class QueueRunner:
                     self.rate_limiter.wait()
                     if self.controller.stop_requested:
                         break
-                    track = repo.claim_next(self._clock(), source_id=self.source_id)
+                    track = repo.claim_next(
+                        self._clock(), source_id=self.source_id, video_ids=self.video_ids
+                    )
                     if track is None:
                         break
                     self._process(service, repo, track)
