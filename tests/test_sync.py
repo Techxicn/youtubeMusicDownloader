@@ -415,3 +415,24 @@ class TestOptionsApplied:
         ensure_subscribable(parse_url(URL))
         ensure_subscribable(parse_url("https://music.youtube.com/playlist?list=OLAK5uy_abc&si=x"))
         assert SourceType.ALBUM.value == "album"
+
+
+def test_unenriched_new_track_is_a_suggestion_not_an_anomaly(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn = open_db()
+    try:
+        source_id = seed_subscription(conn, payload(*three_tracks()))
+        listing = payload(*three_tracks(), entry("ddd44444444"))
+        eng = engine(conn, listing)
+        # Simula que el álbum de la pista nueva no se pudo leer (sin enriquecer).
+        monkeypatch.setattr(eng, "_enrich", lambda tracks: None)
+
+        result = eng.check(source_by_id(conn, source_id))
+
+        assert not result.aborted
+        assert [item.track.video_id for item in result.suggested] == ["ddd44444444"]
+        assert result.anomalies == []
+        assert result.suggestions_added == 1
+    finally:
+        conn.close()

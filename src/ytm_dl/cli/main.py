@@ -13,7 +13,7 @@ from typing import Final
 
 from ytm_dl import __version__
 from ytm_dl.cli.config_cmd import cmd_config_init, cmd_config_show
-from ytm_dl.cli.db_cmd import cmd_db_init
+from ytm_dl.cli.db_cmd import cmd_db_backup, cmd_db_init
 from ytm_dl.cli.doctor import CheckResult, collect_checks
 from ytm_dl.cli.download_cmd import cmd_download
 from ytm_dl.cli.library_cmd import cmd_library_playlists, cmd_library_upgrade
@@ -26,6 +26,8 @@ from ytm_dl.cli.queue_cmd import (
 from ytm_dl.cli.resolve_cmd import DEFAULT_RADIO_LIMIT, cmd_resolve, positive_int
 from ytm_dl.cli.sub_cmd import cmd_sub_add, cmd_sub_list, cmd_sub_remove
 from ytm_dl.cli.sync_cmd import cmd_sync_entry
+from ytm_dl.cli.system_cmd import cmd_desktop, cmd_notify_sync, cmd_timer
+from ytm_dl.cli.update_cmd import cmd_update
 from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
 
@@ -128,6 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
         "init", parents=[verbosity], help="crea la base y aplica migraciones"
     )
     db_init_parser.set_defaults(func=lambda args: cmd_db_init())
+
+    db_backup_parser = db_actions.add_parser(
+        "backup", parents=[verbosity], help="copia consistente de la base de datos"
+    )
+    db_backup_parser.set_defaults(func=lambda args: cmd_db_backup())
 
     doctor_parser = subparsers.add_parser(
         "doctor", parents=[verbosity], help="diagnostica el entorno"
@@ -343,6 +350,51 @@ def build_parser() -> argparse.ArgumentParser:
     rebuild_parser.add_argument("--dry-run", action="store_true")
     rebuild_parser.set_defaults(func=cmd_library_playlists)
 
+    update_parser = subparsers.add_parser(
+        "update",
+        parents=[verbosity],
+        help="actualiza yt-dlp y ytmusicapi, y vuelve a diagnosticar",
+    )
+    update_parser.set_defaults(func=cmd_update)
+
+    notify_parser = subparsers.add_parser(
+        "notify-sync",
+        parents=[verbosity],
+        help="revisa suscripciones y avisa por notificación (no descarga)",
+    )
+    notify_parser.set_defaults(func=cmd_notify_sync)
+
+    desktop_parser = subparsers.add_parser(
+        "desktop", parents=[verbosity], help="instala o quita la entrada de menú y el icono"
+    )
+    desktop_actions = desktop_parser.add_subparsers(dest="desktop_action", metavar="ACCIÓN")
+    desktop_actions.required = True
+    desktop_install = desktop_actions.add_parser("install", parents=[verbosity])
+    desktop_install.add_argument("--exec", default=None, help="ruta del lanzador de la GUI")
+    desktop_install.set_defaults(func=cmd_desktop)
+    desktop_uninstall = desktop_actions.add_parser("uninstall", parents=[verbosity])
+    desktop_uninstall.set_defaults(func=cmd_desktop)
+
+    timer_parser = subparsers.add_parser(
+        "timer", parents=[verbosity], help="timer de systemd para la revisión automática"
+    )
+    timer_actions = timer_parser.add_subparsers(dest="timer_action", metavar="ACCIÓN")
+    timer_actions.required = True
+    timer_install = timer_actions.add_parser("install", parents=[verbosity])
+    timer_install.add_argument(
+        "--every", default="daily", help="daily, weekly o HH:MM (por defecto daily)"
+    )
+    timer_install.add_argument("--dry-run", action="store_true")
+    timer_install.add_argument("--exec", default=None, help="ruta del ejecutable ytm-dl")
+    timer_install.add_argument("--directory", default=None, help="directorio de unidades")
+    timer_install.set_defaults(func=cmd_timer)
+    timer_uninstall = timer_actions.add_parser("uninstall", parents=[verbosity])
+    timer_uninstall.add_argument("--directory", default=None)
+    timer_uninstall.set_defaults(func=cmd_timer)
+    timer_status_parser = timer_actions.add_parser("status", parents=[verbosity])
+    timer_status_parser.add_argument("--directory", default=None)
+    timer_status_parser.set_defaults(func=cmd_timer)
+
     gui_parser = subparsers.add_parser(
         "gui", parents=[verbosity], help="abre la interfaz gráfica (necesita PySide6)"
     )
@@ -373,10 +425,15 @@ def _print_report(checks: Sequence[CheckResult]) -> int:
     print("Diagnóstico de ytm-dl")
     print("-" * 22)
     for check in results:
-        symbol = "○" if check.optional and not check.ok else ("✔" if check.ok else "✘")
+        if check.warning:
+            symbol = "⚠"
+        elif check.optional and not check.ok:
+            symbol = "○"
+        else:
+            symbol = "✔" if check.ok else "✘"
         detail = f" {check.detail}" if check.detail else ""
         print(f"{symbol} {check.name}:{detail}")
-        if check.hint and not check.ok and not check.optional:
+        if check.hint and (not check.ok or check.warning) and not check.optional:
             for line in check.hint.splitlines():
                 print(f"    {line}")
 

@@ -11,6 +11,7 @@ from ytm_dl.core.clients import FallbackMetadata
 from ytm_dl.core.errors import NetworkError, ResolveError
 from ytm_dl.core.resolver import (
     ENRICH_PAUSE_FACTOR,
+    ENRICH_RETRY_WAIT_S,
     best_cover_url,
     clean_text,
     format_artists,
@@ -766,3 +767,58 @@ class TestAlbumRobustness:
         assert result.tracks[0].year == 2020
         assert resolver.stats.enrich_retries == 1
         assert resolver.stats.enrich_failures == 0
+
+
+class TestAlbumRobustnessManyTracks:
+    @staticmethod
+    def _playlist_payload(count: int, *, bad_album: bool = False) -> dict[str, Any]:
+        base = load_fixture("playlist.json")["tracks"][0]
+        tracks = []
+        for index in range(count):
+            item = dict(base)
+            item["videoId"] = f"v{index:010d}"
+            item["title"] = f"Pista {index}"
+            item["album"] = {
+                "name": "Álbum",
+                "id": "MPREb_MALO" if bad_album and index == 7 else "MPREb_BUENO",
+            }
+            tracks.append(item)
+        return {"title": "Lista larga", "trackCount": count, "tracks": tracks}
+
+    def test_one_bad_album_among_thirty_does_not_lose_tracks(self) -> None:
+        good_album = load_fixture("album.json")
+
+        def album(kwargs: dict[str, Any]) -> Any:
+            if kwargs["browse_id"] == "MPREb_MALO":
+                raise KeyError("contents")
+            return good_album
+
+        api = FakeApi(playlist=self._playlist_payload(30, bad_album=True), album=album)
+        resolver, sleeps = make_resolver(api)
+
+        result = resolver.resolve(
+            parse_url("https://music.youtube.com/playlist?list=PLlong1234567890")
+        )
+
+        assert len(result.tracks) == 30
+        assert resolver.stats.enrich_retries == 1
+        assert resolver.stats.enrich_failures == 1
+        assert ENRICH_RETRY_WAIT_S in sleeps
+        # El resto sí se enriqueció.
+        enriched = [track for track in result.tracks if track.year is not None]
+        assert len(enriched) >= 29
+
+    def test_empty_album_response_counts_as_unenriched(self) -> None:
+        api = FakeApi(
+            playlist=self._playlist_payload(2),
+            album=lambda kwargs: {},
+        )
+        resolver, _ = make_resolver(api)
+
+        result = resolver.resolve(
+            parse_url("https://music.youtube.com/playlist?list=PLempty123456789")
+        )
+
+        assert len(result.tracks) == 2
+        assert resolver.stats.enrich_retries == 1  # un reintento por álbum vacío
+        assert resolver.stats.enrich_failures == 2

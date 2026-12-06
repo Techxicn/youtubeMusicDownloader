@@ -400,3 +400,33 @@ class TestOptionalChecks:
         assert _print_report(checks) == 0
         output = capsys.readouterr().out
         assert "○ PySide6 (GUI): no instalado (opcional)" in output
+
+
+class TestYtdlpAge:
+    def test_old_version_warns_without_failing(self) -> None:
+        from datetime import date
+
+        from ytm_dl.cli.doctor import _check_ytdlp_age, ytdlp_age_days
+        from ytm_dl.cli.main import _print_report
+
+        assert ytdlp_age_days("2026.10.01", today=date(2026, 12, 6)) == 66
+        result = _check_ytdlp_age(lambda name: "2026.10.01", today=date(2026, 12, 6))
+        assert result is not None and result.warning and result.ok
+        assert "ytm-dl update" in (result.hint or "")
+        assert _print_report([result]) == 0
+
+    def test_fresh_version_has_no_warning(self) -> None:
+        from datetime import date
+
+        from ytm_dl.cli.doctor import _check_ytdlp_age
+
+        assert _check_ytdlp_age(lambda name: "2026.11.23", today=date(2026, 12, 6)) is None
+
+
+class TestUpdateHint:
+    def test_extraction_errors_suggest_updating_ytdlp(self) -> None:
+        from ytm_dl.core.downloader import update_hint
+
+        assert "ytm-dl update" in update_hint("ERROR: unable to extract nsig")
+        assert "ytm-dl update" in update_hint("Signature extraction failed")
+        assert update_hint("HTTP Error 404") == ""

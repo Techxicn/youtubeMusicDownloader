@@ -334,7 +334,7 @@ class YtDlpClient:
             raise
         except Exception as exc:  # yt-dlp lanza DownloadError y otras genéricas
             error_type = classify_download_error(str(exc))
-            raise error_type(f"yt-dlp: {_shorten(str(exc))}") from exc
+            raise error_type(f"yt-dlp: {_shorten(str(exc))}{update_hint(str(exc))}") from exc
 
         requested = (info.get("requested_downloads") or [{}])[0]
         raw_path = requested.get("filepath") or info.get("_filename")
@@ -355,6 +355,24 @@ class YtDlpClient:
             duration_s=info.get("duration"),
             filesize=requested.get("filesize") or info.get("filesize") or path.stat().st_size,
         )
+
+
+_EXTRACTION_MARKERS: Final = (
+    "nsig",
+    "sig extraction",
+    "unable to extract",
+    "failed to extract",
+    "player response",
+    "signature",
+)
+
+
+def update_hint(message: str) -> str:
+    """Sugerencia cuando yt-dlp falla extrayendo (YouTube cambió)."""
+    lowered = message.lower()
+    if any(marker in lowered for marker in _EXTRACTION_MARKERS):
+        return " Actualiza yt-dlp: ytm-dl update"
+    return ""
 
 
 def _shorten(message: str, limit: int = 300) -> str:

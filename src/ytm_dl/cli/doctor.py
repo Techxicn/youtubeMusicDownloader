@@ -15,6 +15,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Final
 
@@ -63,6 +64,8 @@ class CheckResult:
     hint: str | None = None
     #: Una comprobación opcional (p. ej. la GUI) no hace fallar el diagnóstico.
     optional: bool = False
+    #: Advertencia: informa pero no cuenta como fallo.
+    warning: bool = False
 
 
 def _run_capture(binary: str, arguments: Sequence[str], run: RunFn) -> str:
@@ -121,6 +124,42 @@ def _check_pyside6(
             optional=True,
         )
     return CheckResult("PySide6 (GUI)", ok=True, detail=f"{version}")
+
+
+YTLDLP_MAX_AGE_DAYS: Final = 30
+
+
+def ytdlp_age_days(version: str, *, today: date | None = None) -> int | None:
+    """Días desde la fecha de versión de yt-dlp (`2026.11.23`)."""
+    match = re.match(r"^(\d{4})\.(\d{2})\.(\d{2})", version.strip())
+    if match is None:
+        return None
+    try:
+        released = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None
+    reference = today or date.today()
+    return max(0, (reference - released).days)
+
+
+def _check_ytdlp_age(
+    package_version: Callable[[str], str], *, today: date | None = None
+) -> CheckResult | None:
+    """Aviso si yt-dlp tiene más de 30 días: YouTube cambia y hay que actualizar."""
+    try:
+        version = package_version("yt-dlp")
+    except Exception:
+        return None
+    days = ytdlp_age_days(version, today=today)
+    if days is None or days <= YTLDLP_MAX_AGE_DAYS:
+        return None
+    return CheckResult(
+        "yt-dlp (antigüedad)",
+        ok=True,
+        warning=True,
+        detail=f"{version} tiene {days} días (>{YTLDLP_MAX_AGE_DAYS}); puede fallar la extracción",
+        hint="Actualiza con: ytm-dl update",
+    )
 
 
 def _check_python(python_version: Sequence[int]) -> CheckResult:
@@ -283,6 +322,9 @@ def collect_checks(
     checks.append(_check_js_runtime(which=which, run=runner))
 
     checks.extend(_check_packages(package_version))
+    age_warning = _check_ytdlp_age(package_version)
+    if age_warning is not None:
+        checks.append(age_warning)
     checks.append(_check_pyside6(package_version))
     checks.append(_check_music_dir(config.music_dir))
     checks.append(_check_database(database))
@@ -292,7 +334,9 @@ def collect_checks(
 __all__ = [
     "MIN_PYTHON",
     "REQUIRED_PACKAGES",
+    "YTLDLP_MAX_AGE_DAYS",
     "CheckResult",
     "collect_checks",
     "has_libopus",
+    "ytdlp_age_days",
 ]

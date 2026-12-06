@@ -31,6 +31,7 @@ BASE_BACKOFF_S: Final = 1.0
 MAX_BACKOFF_S: Final = 8.0
 #: La pausa configurada (1–4 s) está pensada para descargas de audio; una
 #: consulta de metadatos es una petición pequeña, así que se usa una fracción.
+ENRICH_RETRY_WAIT_S: Final = 0.5  # espera corta antes del reintento
 ENRICH_PAUSE_FACTOR: Final = 0.25
 COVER_SIZE: Final = 1200
 #: Una playlist que declara más pistas de las que devuelve se vuelve a pedir.
@@ -643,7 +644,11 @@ class Resolver:
                 track.source_note = f"OMV con audio oficial ATV ({match.reason})"
 
     def _album(self, browse_id: str) -> AlbumInfo | None:
-        """Álbum con caché en memoria: 1 consulta por álbum y ejecución."""
+        """Álbum con caché en memoria: 1 consulta por álbum y ejecución.
+
+        Cualquier respuesta inesperada (excepción o contenido vacío) se reintenta
+        una vez; si persiste, se avisa y se sigue sin enriquecer esa pista.
+        """
         if not browse_id:
             return None
         if self.cache_albums and browse_id in self._albums:
@@ -651,40 +656,42 @@ class Resolver:
             return self._albums[browse_id]
 
         self.stats.album_lookups += 1
-        data = self._album_request(browse_id)
-        if data is None:
-            self._albums[browse_id] = None
-            self._failed_albums.add(browse_id)
-            return None
-
-        self._enrichment_pause()
-        info = _album_info_from(data, browse_id)
+        info = self._fetch_album(browse_id)
         if self.cache_albums:
             self._albums[browse_id] = info
+        if info is None:
+            self._failed_albums.add(browse_id)
         return info
 
-    def _album_request(self, browse_id: str) -> Any | None:
-        """`get_album` con un reintento ante respuestas inesperadas (p. ej. KeyError).
-
-        Un fallo del álbum **nunca** aborta la resolución: se avisa, se cuenta la
-        pista como «sin enriquecer» y se sigue (el respaldo puede completarla).
-        """
+    def _fetch_album(self, browse_id: str) -> AlbumInfo | None:
+        last_error: Exception | None = None
         for attempt in (1, 2):
             try:
-                return self._request("get_album", browse_id=browse_id)
+                data = self._request("get_album", browse_id=browse_id)
+                if not data or not isinstance(data, Mapping):
+                    raise ValueError("respuesta vacía del álbum")
+                info = _album_info_from(data, browse_id)
+                if not (info.title or info.tracks or info.album_artist):
+                    raise ValueError("respuesta sin datos del álbum")
+                self._enrichment_pause()
+                return info
             except ResolveCancelled:
                 raise
             except ResolveError as exc:  # red: `_request` ya reintenta con espera
                 log.warning("No se pudo leer el álbum %s: %s", browse_id, exc)
                 return None
-            except Exception as exc:  # respuesta inesperada de ytmusicapi
+            except Exception as exc:  # KeyError/IndexError/TypeError de ytmusicapi
+                last_error = exc
                 if attempt == 1:
                     self.stats.enrich_retries += 1
                     log.warning(
-                        "Respuesta inesperada del álbum %s (%s); reintentando una vez",
+                        "Respuesta inesperada del álbum %s (%s); reintento en %ss",
                         browse_id,
                         type(exc).__name__,
+                        ENRICH_RETRY_WAIT_S,
                     )
+                    if ENRICH_RETRY_WAIT_S > 0:
+                        self._sleep(ENRICH_RETRY_WAIT_S)
                     continue
                 log.warning(
                     "No se pudo enriquecer con el álbum %s: %s: %s",
@@ -693,6 +700,7 @@ class Resolver:
                     exc,
                 )
                 return None
+        _ = last_error
         return None
 
     def _salvage_with_fallback(self, video_id: str) -> Track | None:
