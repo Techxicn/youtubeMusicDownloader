@@ -28,6 +28,7 @@ from ytm_dl.core.errors import (
     PermanentDownloadError,
     TransientDownloadError,
 )
+from ytm_dl.core.runtime import js_runtimes as detect_js_runtimes
 from ytm_dl.core.text import format_speed, strip_ansi
 from ytm_dl.logging_setup import get_logger
 
@@ -280,9 +281,12 @@ class YtDlpClient:
     """Envoltorio de `yt-dlp` (librería) para bajar solo el audio elegido."""
 
     def __init__(self, *, js_runtimes: Mapping[str, Any] | None = None) -> None:
-        # yt-dlp 2026 necesita un runtime de JavaScript (EJS); deno va primero
-        # y node se habilita como alternativa si está instalado.
-        self.js_runtimes: dict[str, Any] = dict(js_runtimes or {"deno": {}, "node": {}})
+        # yt-dlp 2026 necesita un runtime de JavaScript (EJS). Se pasa la ruta
+        # **absoluta** del detectado para no depender del PATH de la sesión.
+        if js_runtimes is not None:
+            self.js_runtimes: dict[str, Any] = dict(js_runtimes)
+        else:
+            self.js_runtimes = detect_js_runtimes()
 
     def fetch(
         self,

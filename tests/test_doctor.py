@@ -467,3 +467,45 @@ class TestInstallationChecks:
         )
         assert len(checks) == 1
         assert "editable" not in checks[0].detail
+
+
+class TestMinimalJsRuntime:
+    def test_visible_with_minimal_path(self, tmp_path) -> None:
+
+        from ytm_dl.cli.doctor import _check_js_runtime_minimal
+
+        node = tmp_path / "bin" / "node"
+        node.parent.mkdir()
+        node.write_text("#!/bin/sh\n")
+        node.chmod(0o755)
+
+        result = _check_js_runtime_minimal(minimal_path=str(node.parent), current_path="")
+
+        assert result.ok and not result.warning
+        assert "visible con PATH mínimo" in result.detail
+
+    def test_only_in_interactive_shell_warns(self, tmp_path) -> None:
+        from ytm_dl.cli.doctor import _check_js_runtime_minimal
+
+        empty = tmp_path / "vacio"
+        empty.mkdir()
+        nvm = tmp_path / "nvm" / "bin"
+        nvm.mkdir(parents=True)
+        node = nvm / "node"
+        node.write_text("#!/bin/sh\n")
+        node.chmod(0o755)
+
+        result = _check_js_runtime_minimal(minimal_path=str(empty), current_path=str(nvm))
+
+        assert result.warning and result.ok
+        assert "solo visible en tu shell" in result.detail
+        assert "sudo dnf install nodejs" in (result.hint or "")
+        assert "systemd" in (result.hint or "")
+
+    def test_missing_everywhere_warns(self, tmp_path) -> None:
+        from ytm_dl.cli.doctor import _check_js_runtime_minimal
+
+        empty = tmp_path / "vacio"
+        empty.mkdir()
+        result = _check_js_runtime_minimal(minimal_path=str(empty), current_path=str(empty))
+        assert result.warning and "no se encontró" in result.detail

@@ -23,6 +23,7 @@ from typing import Final
 from urllib.parse import unquote
 
 from ytm_dl.config import Config, db_path
+from ytm_dl.core.runtime import MINIMAL_PATH, find_runtime
 from ytm_dl.db import SCHEMA_VERSION, connect, current_version
 
 MIN_PYTHON: Final = (3, 11)
@@ -310,6 +311,41 @@ def _check_js_runtime(*, which: Callable[[str], str | None], run: RunFn) -> Chec
     return CheckResult(name, False, "no se encontró deno ni node en PATH", JS_RUNTIME_HINT)
 
 
+def _check_js_runtime_minimal(
+    *,
+    minimal_path: str = MINIMAL_PATH,
+    current_path: str | None = None,
+) -> CheckResult:
+    """El runtime debe verse sin cargar nvm/volta/asdf (GUI y systemd no lo hacen)."""
+    name = "runtime JS sin shell interactivo"
+    hint = (
+        "sudo dnf install nodejs\n"
+        "Las sesiones gráficas y systemd no cargan el PATH de nvm/volta/asdf; "
+        "un node solo visible en tu shell hará fallar la revisión automática."
+    )
+    visible = find_runtime(path=minimal_path)
+    if visible is not None:
+        runtime, executable = visible
+        return CheckResult(name, True, f"{runtime} {executable} (visible con PATH mínimo)")
+    interactive = find_runtime(path=current_path)
+    if interactive is not None:
+        runtime, executable = interactive
+        return CheckResult(
+            name,
+            True,
+            warning=True,
+            detail=f"{runtime} solo visible en tu shell: {executable}",
+            hint=hint,
+        )
+    return CheckResult(
+        name,
+        True,
+        warning=True,
+        detail="no se encontró node/deno en el PATH mínimo",
+        hint=hint,
+    )
+
+
 def _check_packages(
     package_version: Callable[[str], str],
 ) -> list[CheckResult]:
@@ -399,6 +435,7 @@ def collect_checks(
     checks.append(ffprobe_result)
     checks.append(_check_libopus(ffmpeg_path, runner))
     checks.append(_check_js_runtime(which=which, run=runner))
+    checks.append(_check_js_runtime_minimal())
 
     checks.extend(_check_installation())
     checks.extend(_check_packages(package_version))
@@ -417,6 +454,7 @@ __all__ = [
     "YTLDLP_MAX_AGE_DAYS",
     "CheckResult",
     "_check_installation",
+    "_check_js_runtime_minimal",
     "collect_checks",
     "has_libopus",
     "ytdlp_age_days",
