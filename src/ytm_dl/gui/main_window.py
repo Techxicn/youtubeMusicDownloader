@@ -320,9 +320,14 @@ class MainWindow(QMainWindow):
 
     def reconcile(self) -> None:
         """Reconciliación periódica con la BD (evita derivas del progreso)."""
-        conn = connect(db_path())
+        try:
+            conn = connect(db_path())
+        except Exception:  # base aún no creada o ventana cerrándose
+            return
         try:
             tracks = TrackRepository(conn).list_all(limit=MAX_ROWS)
+        except Exception:
+            return
         finally:
             conn.close()
         self.model.apply_updates(tracks)
