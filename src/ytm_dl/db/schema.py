@@ -128,11 +128,43 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
             "CREATE INDEX IF NOT EXISTS idx_tracks_queue ON tracks (status, next_attempt_at)",
         ),
     ),
+    Migration(
+        version=5,
+        description="suscripciones, foto con estado y sugerencias de novedades (fase 5)",
+        statements=(
+            "ALTER TABLE sources ADD COLUMN external_id TEXT",
+            "ALTER TABLE sources ADD COLUMN last_changed_at TEXT",
+            "ALTER TABLE sources ADD COLUMN last_track_count INTEGER "
+            "CHECK (last_track_count IS NULL OR last_track_count >= 0)",
+            "ALTER TABLE sources ADD COLUMN last_check_error TEXT",
+            "ALTER TABLE source_tracks ADD COLUMN last_seen_at TEXT",
+            "ALTER TABLE source_tracks ADD COLUMN removed_at TEXT",
+            "UPDATE source_tracks SET last_seen_at = first_seen_at WHERE last_seen_at IS NULL",
+            "CREATE INDEX IF NOT EXISTS idx_source_tracks_state "
+            "ON source_tracks (source_id, removed_at)",
+            """
+            CREATE TABLE IF NOT EXISTS suggestions (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id    INTEGER NOT NULL REFERENCES sources (id) ON DELETE CASCADE,
+                video_id     TEXT NOT NULL REFERENCES tracks (video_id) ON DELETE CASCADE,
+                kind         TEXT NOT NULL DEFAULT 'new'
+                             CHECK (kind IN ('new', 'duplicate')),
+                note         TEXT,
+                found_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                dismissed_at TEXT,
+                accepted_at  TEXT,
+                UNIQUE (source_id, video_id)
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_suggestions_pending "
+            "ON suggestions (source_id, dismissed_at, accepted_at)",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)
 
-EXPECTED_TABLES: Final = ("tracks", "sources", "source_tracks")
+EXPECTED_TABLES: Final = ("tracks", "sources", "source_tracks", "suggestions")
 
 
 def current_version(conn: sqlite3.Connection) -> int:

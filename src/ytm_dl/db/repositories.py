@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, Final
 
 from ytm_dl.models import (
     Source,
+    SourceTrack,
     SourceType,
+    Suggestion,
+    SuggestionKind,
     Track,
     TrackStatus,
     parse_timestamp,
@@ -76,6 +80,10 @@ _SOURCE_COLUMNS: Final = (
     "target_dir",
     "options_json",
     "last_checked_at",
+    "external_id",
+    "last_changed_at",
+    "last_track_count",
+    "last_check_error",
     "created_at",
     "updated_at",
 )
@@ -112,8 +120,11 @@ def _row_to_track(row: sqlite3.Row) -> Track:
     )
 
 
+def _optional_timestamp(value: str | None) -> datetime | None:
+    return parse_timestamp(value) if value else None
+
+
 def _row_to_source(row: sqlite3.Row) -> Source:
-    last_checked = row["last_checked_at"]
     return Source(
         id=row["id"],
         url=row["url"],
@@ -122,9 +133,37 @@ def _row_to_source(row: sqlite3.Row) -> Source:
         subscribed=bool(row["subscribed"]),
         target_dir=row["target_dir"],
         options_json=row["options_json"],
-        last_checked_at=parse_timestamp(last_checked) if last_checked else None,
+        last_checked_at=_optional_timestamp(row["last_checked_at"]),
+        external_id=row["external_id"],
+        last_changed_at=_optional_timestamp(row["last_changed_at"]),
+        last_track_count=row["last_track_count"],
+        last_check_error=row["last_check_error"],
         created_at=parse_timestamp(row["created_at"]),
         updated_at=parse_timestamp(row["updated_at"]),
+    )
+
+
+def _row_to_source_track(row: sqlite3.Row) -> SourceTrack:
+    return SourceTrack(
+        source_id=int(row["source_id"]),
+        video_id=row["video_id"],
+        position=int(row["position"]),
+        first_seen_at=parse_timestamp(row["first_seen_at"]),
+        last_seen_at=_optional_timestamp(row["last_seen_at"]),
+        removed_at=_optional_timestamp(row["removed_at"]),
+    )
+
+
+def _row_to_suggestion(row: sqlite3.Row) -> Suggestion:
+    return Suggestion(
+        id=int(row["id"]),
+        source_id=int(row["source_id"]),
+        video_id=row["video_id"],
+        kind=SuggestionKind(row["kind"]),
+        note=row["note"],
+        found_at=parse_timestamp(row["found_at"]),
+        dismissed_at=_optional_timestamp(row["dismissed_at"]),
+        accepted_at=_optional_timestamp(row["accepted_at"]),
     )
 
 
@@ -467,18 +506,10 @@ class SourceRepository:
         """Inserta la fuente y devuelve una copia con el `id` asignado."""
         cursor = self._conn.execute(
             "INSERT INTO sources (url, type, title, subscribed, target_dir, options_json, "
-            "last_checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                source.url,
-                SourceType(source.type).value,
-                source.title,
-                int(source.subscribed),
-                source.target_dir,
-                source.options_json,
-                serialize_timestamp(source.last_checked_at) if source.last_checked_at else None,
-                serialize_timestamp(source.created_at),
-                serialize_timestamp(source.updated_at),
-            ),
+            "last_checked_at, external_id, last_changed_at, last_track_count, "
+            "last_check_error, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            self._source_values(source),
         )
         return replace(source, id=int(cursor.lastrowid or 0))
 
@@ -489,24 +520,17 @@ class SourceRepository:
         """
         cursor = self._conn.execute(
             "INSERT INTO sources (url, type, title, subscribed, target_dir, options_json, "
-            "last_checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "last_checked_at, external_id, last_changed_at, last_track_count, "
+            "last_check_error, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (url) DO UPDATE SET "
             "type = excluded.type, "
             "title = COALESCE(excluded.title, sources.title), "
             "target_dir = COALESCE(excluded.target_dir, sources.target_dir), "
+            "external_id = COALESCE(excluded.external_id, sources.external_id), "
             "updated_at = excluded.updated_at "
             "RETURNING id",
-            (
-                source.url,
-                SourceType(source.type).value,
-                source.title,
-                int(source.subscribed),
-                source.target_dir,
-                source.options_json,
-                serialize_timestamp(source.last_checked_at) if source.last_checked_at else None,
-                serialize_timestamp(source.created_at),
-                serialize_timestamp(source.updated_at),
-            ),
+            self._source_values(source),
         )
         row = cursor.fetchone()
         if row is None:  # pragma: no cover - RETURNING siempre devuelve fila aquí
@@ -561,6 +585,68 @@ class SourceRepository:
         ).fetchall()
         return [_row_to_track(row) for row in rows]
 
+    def set_subscription(
+        self,
+        source_id: int,
+        *,
+        subscribed: bool,
+        external_id: str | None = None,
+        target_dir: str | None = None,
+        options_json: str | None = None,
+        title: str | None = None,
+        when: datetime,
+    ) -> None:
+        """Marca/desmarca una fuente como suscrita y guarda sus opciones."""
+        assignments = ["subscribed = ?", "updated_at = ?"]
+        params: list[Any] = [int(subscribed), serialize_timestamp(when)]
+        if external_id is not None:
+            assignments.append("external_id = ?")
+            params.append(external_id)
+        if target_dir is not None:
+            assignments.append("target_dir = ?")
+            params.append(target_dir)
+        if options_json is not None:
+            assignments.append("options_json = ?")
+            params.append(options_json)
+        if title is not None:
+            assignments.append("title = ?")
+            params.append(title)
+        params.append(source_id)
+        cursor = self._conn.execute(
+            f"UPDATE sources SET {', '.join(assignments)} WHERE id = ?", params
+        )
+        if cursor.rowcount == 0:
+            raise SourceNotFoundError(f"no existe la fuente {source_id}")
+
+    def update_check(
+        self,
+        source_id: int,
+        *,
+        when: datetime,
+        track_count: int | None = None,
+        error: str | None = None,
+        changed: bool = False,
+    ) -> None:
+        """Registra el resultado de una revisión (éxito o error)."""
+        assignments = ["last_checked_at = ?", "last_check_error = ?", "updated_at = ?"]
+        params: list[Any] = [
+            serialize_timestamp(when),
+            error,
+            serialize_timestamp(when),
+        ]
+        if track_count is not None:
+            assignments.append("last_track_count = ?")
+            params.append(int(track_count))
+        if changed:
+            assignments.append("last_changed_at = ?")
+            params.append(serialize_timestamp(when))
+        params.append(source_id)
+        cursor = self._conn.execute(
+            f"UPDATE sources SET {', '.join(assignments)} WHERE id = ?", params
+        )
+        if cursor.rowcount == 0:
+            raise SourceNotFoundError(f"no existe la fuente {source_id}")
+
     def count_source_tracks(self, source_id: int) -> int:
         """Número de pistas vinculadas a la fuente."""
         row = self._conn.execute(
@@ -568,12 +654,193 @@ class SourceRepository:
         ).fetchone()
         return int(row[0]) if row is not None else 0
 
+    def count_tracks_by_status(
+        self, source_id: int, *, include_removed: bool = False
+    ) -> dict[str, int]:
+        """Conteo de las pistas vinculadas a una fuente, por estado de descarga."""
+        removed_filter = "" if include_removed else " AND st.removed_at IS NULL"
+        rows = self._conn.execute(
+            "SELECT t.status AS status, COUNT(*) AS total "
+            "FROM source_tracks AS st JOIN tracks AS t ON t.video_id = st.video_id "
+            f"WHERE st.source_id = ?{removed_filter} GROUP BY t.status",
+            (source_id,),
+        ).fetchall()
+        return {str(row["status"]): int(row["total"]) for row in rows}
+
+    @staticmethod
+    def _source_values(source: Source) -> tuple[Any, ...]:
+        return (
+            source.url,
+            SourceType(source.type).value,
+            source.title,
+            int(source.subscribed),
+            source.target_dir,
+            source.options_json,
+            serialize_timestamp(source.last_checked_at) if source.last_checked_at else None,
+            source.external_id,
+            serialize_timestamp(source.last_changed_at) if source.last_changed_at else None,
+            source.last_track_count,
+            source.last_check_error,
+            serialize_timestamp(source.created_at),
+            serialize_timestamp(source.updated_at),
+        )
+
+
+class SourceTrackRepository:
+    """Foto de qué pistas contiene cada fuente y cuáles dejaron de estar."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def upsert_seen(self, source_id: int, video_id: str, *, position: int, when: datetime) -> None:
+        """Marca la pista como presente ahora y limpia un `removed_at` anterior."""
+        moment = serialize_timestamp(when)
+        self._conn.execute(
+            "INSERT INTO source_tracks "
+            "(source_id, video_id, position, first_seen_at, last_seen_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (source_id, video_id) DO UPDATE SET "
+            "position = excluded.position, last_seen_at = excluded.last_seen_at, removed_at = NULL",
+            (source_id, video_id, position, moment, moment),
+        )
+
+    def snapshot(self, source_id: int) -> dict[str, datetime | None]:
+        """`video_id` → `removed_at` (None si sigue en la lista)."""
+        rows = self._conn.execute(
+            "SELECT video_id, removed_at FROM source_tracks WHERE source_id = ?", (source_id,)
+        ).fetchall()
+        return {row["video_id"]: _optional_timestamp(row["removed_at"]) for row in rows}
+
+    def get(self, source_id: int, video_id: str) -> SourceTrack | None:
+        row = self._conn.execute(
+            "SELECT * FROM source_tracks WHERE source_id = ? AND video_id = ?",
+            (source_id, video_id),
+        ).fetchone()
+        return _row_to_source_track(row) if row is not None else None
+
+    def list_removed(self, source_id: int) -> list[SourceTrack]:
+        rows = self._conn.execute(
+            "SELECT * FROM source_tracks WHERE source_id = ? AND removed_at IS NOT NULL "
+            "ORDER BY removed_at DESC",
+            (source_id,),
+        ).fetchall()
+        return [_row_to_source_track(row) for row in rows]
+
+    def mark_removed(self, source_id: int, video_ids: Iterable[str], *, when: datetime) -> int:
+        """Marca como desaparecidas (sin borrar nada) y devuelve cuántas cambiaron."""
+        moment = serialize_timestamp(when)
+        changed = 0
+        for video_id in video_ids:
+            cursor = self._conn.execute(
+                "UPDATE source_tracks SET removed_at = ? "
+                "WHERE source_id = ? AND video_id = ? AND removed_at IS NULL",
+                (moment, source_id, video_id),
+            )
+            changed += int(cursor.rowcount or 0)
+        return changed
+
+
+class SuggestionRepository:
+    """Novedades sugeridas: no se descargan hasta que el usuario las acepte."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def add(
+        self,
+        source_id: int,
+        video_id: str,
+        *,
+        kind: SuggestionKind | str = SuggestionKind.NEW,
+        note: str | None = None,
+        when: datetime,
+    ) -> bool:
+        """Añade o refresca una sugerencia pendiente; no resucita descartadas."""
+        cursor = self._conn.execute(
+            "INSERT INTO suggestions (source_id, video_id, kind, note, found_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (source_id, video_id) DO UPDATE SET "
+            "kind = excluded.kind, note = excluded.note, found_at = excluded.found_at "
+            "WHERE suggestions.dismissed_at IS NULL AND suggestions.accepted_at IS NULL",
+            (source_id, video_id, SuggestionKind(kind).value, note, serialize_timestamp(when)),
+        )
+        return bool(cursor.rowcount)
+
+    def get(self, source_id: int, video_id: str) -> Suggestion | None:
+        row = self._conn.execute(
+            "SELECT * FROM suggestions WHERE source_id = ? AND video_id = ?",
+            (source_id, video_id),
+        ).fetchone()
+        return _row_to_suggestion(row) if row is not None else None
+
+    def list_pending(self, *, source_id: int | None = None) -> list[Suggestion]:
+        sql = (
+            "SELECT * FROM suggestions WHERE dismissed_at IS NULL AND accepted_at IS NULL "
+            "{filter} ORDER BY found_at, id"
+        )
+        params: tuple[Any, ...] = ()
+        source_filter = ""
+        if source_id is not None:
+            source_filter = "AND source_id = ?"
+            params = (source_id,)
+        rows = self._conn.execute(sql.format(filter=source_filter), params).fetchall()
+        return [_row_to_suggestion(row) for row in rows]
+
+    def count_pending(self, *, source_id: int | None = None) -> int:
+        sql = "SELECT COUNT(*) FROM suggestions WHERE dismissed_at IS NULL AND accepted_at IS NULL"
+        params: tuple[Any, ...] = ()
+        if source_id is not None:
+            sql += " AND source_id = ?"
+            params = (source_id,)
+        row = self._conn.execute(sql, params).fetchone()
+        return int(row[0]) if row is not None else 0
+
+    def dismiss(
+        self, video_ids: Iterable[str], *, source_id: int | None = None, when: datetime
+    ) -> int:
+        """Descarta sugerencias para que no vuelvan a proponerse."""
+        moment = serialize_timestamp(when)
+        changed = 0
+        for video_id in video_ids:
+            sql = (
+                "UPDATE suggestions SET dismissed_at = ? "
+                "WHERE video_id = ? AND dismissed_at IS NULL AND accepted_at IS NULL"
+            )
+            params: list[Any] = [moment, video_id]
+            if source_id is not None:
+                sql += " AND source_id = ?"
+                params.append(source_id)
+            cursor = self._conn.execute(sql, params)
+            changed += int(cursor.rowcount or 0)
+        return changed
+
+    def accept(
+        self, video_ids: Iterable[str], *, source_id: int | None = None, when: datetime
+    ) -> int:
+        """Marca las sugerencias como aceptadas (la cola se encarga de descargarlas)."""
+        moment = serialize_timestamp(when)
+        changed = 0
+        for video_id in video_ids:
+            sql = (
+                "UPDATE suggestions SET accepted_at = ? "
+                "WHERE video_id = ? AND accepted_at IS NULL AND dismissed_at IS NULL"
+            )
+            params: list[Any] = [moment, video_id]
+            if source_id is not None:
+                sql += " AND source_id = ?"
+                params.append(source_id)
+            cursor = self._conn.execute(sql, params)
+            changed += int(cursor.rowcount or 0)
+        return changed
+
 
 __all__ = [
     "UNSET",
     "RepositoryError",
     "SourceNotFoundError",
     "SourceRepository",
+    "SourceTrackRepository",
+    "SuggestionRepository",
     "TrackNotFoundError",
     "TrackRepository",
 ]

@@ -143,7 +143,7 @@ class TestMigrationV2:
     """La migración 2 añade columnas sin perder los datos de una base v1."""
 
     def test_schema_version_is_current(self) -> None:
-        assert SCHEMA_VERSION == 4
+        assert SCHEMA_VERSION == 5
 
     def test_v1_database_is_upgraded_without_losing_rows(self, tmp_path: Path) -> None:
         path = tmp_path / "v1.db"
@@ -158,7 +158,9 @@ class TestMigrationV2:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [2, 3, 4]
+            assert [migration.version for migration in applied] == list(
+                range(2, SCHEMA_VERSION + 1)
+            )
             assert current_version(conn) == SCHEMA_VERSION
 
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
@@ -241,7 +243,9 @@ class TestMigrationV3:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [3, 4]
+            assert [migration.version for migration in applied] == list(
+                range(3, SCHEMA_VERSION + 1)
+            )
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
             assert {"counterpart_video_id", "downloaded_video_id", "source_note"} <= columns
 
@@ -311,7 +315,9 @@ class TestMigrationV4:
 
             applied = apply_migrations(conn)
 
-            assert [migration.version for migration in applied] == [4]
+            assert [migration.version for migration in applied] == list(
+                range(4, SCHEMA_VERSION + 1)
+            )
             columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
             assert {
                 "next_attempt_at",

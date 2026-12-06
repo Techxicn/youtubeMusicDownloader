@@ -12,7 +12,7 @@ from ytm_dl.cli.main import main
 from ytm_dl.config import config_path, db_path, load_config
 from ytm_dl.db import SCHEMA_VERSION
 
-EXPECTED_TABLES = {"tracks", "sources", "source_tracks"}
+EXPECTED_TABLES = {"tracks", "sources", "source_tracks", "suggestions"}
 
 
 def user_version(path: Path) -> int:

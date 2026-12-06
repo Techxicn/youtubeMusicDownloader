@@ -51,6 +51,13 @@ class ErrorKind(StrEnum):
     PERMANENT = "permanent"
 
 
+class SuggestionKind(StrEnum):
+    """Motivo por el que una novedad aparece como sugerencia."""
+
+    NEW = "new"
+    DUPLICATE = "duplicate"
+
+
 class SourceType(StrEnum):
     """Tipo de origen del que se resuelven las pistas."""
 
@@ -109,6 +116,11 @@ class Source:
     target_dir: str | None = None
     options_json: str = "{}"
     last_checked_at: datetime | None = None
+    #: Identificador externo (playlist id o browse id) para volver a consultar.
+    external_id: str | None = None
+    last_changed_at: datetime | None = None
+    last_track_count: int | None = None
+    last_check_error: str | None = None
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)
 
@@ -127,6 +139,34 @@ class SourceTrack:
     video_id: str
     position: int = 0
     first_seen_at: datetime = field(default_factory=utcnow)
+    last_seen_at: datetime | None = None
+    removed_at: datetime | None = None
+
+    @property
+    def present(self) -> bool:
+        return self.removed_at is None
+
+
+@dataclass
+class Suggestion:
+    """Novedad detectada en una suscripción, pendiente de confirmación."""
+
+    source_id: int
+    video_id: str
+    kind: SuggestionKind = SuggestionKind.NEW
+    note: str | None = None
+    id: int | None = None
+    found_at: datetime = field(default_factory=utcnow)
+    dismissed_at: datetime | None = None
+    accepted_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, SuggestionKind):
+            self.kind = SuggestionKind(self.kind)
+
+    @property
+    def pending(self) -> bool:
+        return self.dismissed_at is None and self.accepted_at is None
 
 
 __all__ = [
@@ -135,6 +175,8 @@ __all__ = [
     "Source",
     "SourceTrack",
     "SourceType",
+    "Suggestion",
+    "SuggestionKind",
     "Track",
     "TrackStatus",
     "parse_timestamp",
