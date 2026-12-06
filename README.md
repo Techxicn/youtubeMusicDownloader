@@ -4,12 +4,11 @@ Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarg
 música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
 conservando etiquetas y portada.
 
-Estado actual: **fase 5** — además de resolver y descargar listas con una cola
-persistente, se pueden **suscribir playlists y álbumes** y detectar novedades con
-`ytm-dl sync`: las canciones nuevas quedan como **sugerencias** hasta que las
-confirmes. Los videoclips (OMV) se sustituyen por su audio oficial (ATV) cuando
-la búsqueda da una coincidencia única por título y duración. La GUI llega en la
-fase 6.
+Estado actual: **fase 6** — a la CLI (resolver, descargar listas, cola
+persistente, suscripciones, `sync` y `library upgrade`) se suma una **GUI
+opcional en PySide6** con cuatro ventanas: cola, vista previa, suscripciones y
+ajustes. La GUI es una capa fina sobre el mismo núcleo y la CLI sigue
+funcionando sin PySide6 instalado.
 
 Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
 soporte para playlists privadas.
@@ -51,6 +50,28 @@ ffmpeg -hide_banner -codecs | grep libopus
 
 `ytm-dl doctor` verifica todo esto automáticamente y sugiere el comando exacto
 cuando algo falta (sin ejecutarlo).
+
+## GUI (opcional)
+
+PySide6 es un **extra opcional**; la CLI no lo necesita:
+
+```bash
+pip install -e ".[gui]"     # instala PySide6 (Qt 6)
+ytm-dl gui                  # o: ytm-dl-gui
+```
+
+* Ventanas independientes: **cola** (tabla con progreso, filtros, controles y
+  resumen), **vista previa** (dos fases: lista rápida y enriquecimiento con
+  portadas; selección por casilla), **suscripciones** (contadores, buscar
+  novedades, aceptar/descartar sugerencias) y **ajustes** (todos los campos de
+  `config.toml` con validación y pestaña de diagnóstico).
+* Nada largo corre en el hilo de la interfaz: resolución, sincronización,
+  diagnóstico y cola van en hilos; los eventos del núcleo llegan a Qt como
+  señales.
+* La GUI comparte el bloqueo de instancia única de la CLI: si otra instancia
+  tiene la cola, lo indica y deshabilita **Iniciar**.
+* Capturas: `docs/capturas/`. Guion de prueba manual:
+  `docs/fase6_checklist_manual.md`.
 
 ## Instalación (entorno virtual)
 
@@ -265,14 +286,16 @@ src/ytm_dl/
 ├── db/                # conexión, esquema/migraciones y repositorios
 ├── core/              # urls, resolver, clients, persist, downloader, paths,
 │                      # cover, tagger, download (servicio), queue, space, locks,
-│                      # matching (OMV→ATV), subscriptions, sync
-├── cli/               # argparse: config, db, doctor, resolve, download, queue,
-│                      # sub, sync
-└── gui/               # fase 6 (PySide6), vacío por ahora
+│                      # matching (OMV→ATV), subscriptions, sync, enqueue, library
+├── gui/               # PySide6 opcional: app, ventanas, modelos, workers
+└── cli/               # argparse: config, db, doctor, resolve, download, queue,
+                       # sub, sync, library, gui
 docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
 docs/fase3_hallazgos.md # formatos, remux, etiquetas y tiempos reales (fase 3)
 docs/fase4_hallazgos.md # cola: tiempos, límites, interrupciones y recuperación
 docs/fase5_hallazgos.md # OMV→ATV, ruta rápida de sync y protecciones
+docs/fase6_checklist_manual.md  # guion de prueba manual de la GUI
+docs/capturas/       # capturas de las ventanas (offscreen, datos reales)
 tests/fixtures/         # respuestas reales anonimizadas
 ```
 
