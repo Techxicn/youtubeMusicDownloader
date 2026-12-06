@@ -181,3 +181,20 @@ Nada en la carpeta predeterminada.
 * `tests/test_gui_models.py` — orden tipado, vacías al final en ambos sentidos,
   2 000 filas.
 * `tests/test_gui_flow.py` — columnas ocultas/persistentes y recarga de Ajustes.
+
+## 10. Robustez del enriquecimiento (post-cierre)
+
+Una respuesta inesperada de `ytmusicapi` al leer un álbum (visto en vivo:
+`KeyError: 'contents'`, página sin `musicResponsiveHeaderRenderer`) abortaba la
+resolución entera. Ahora `Resolver._album_request()`:
+
+1. reintenta **una vez** ante cualquier excepción que no sea de red;
+2. si vuelve a fallar, registra `WARNING`, marca el álbum como fallido, cuenta
+   la pista en `stats.enrich_failures` («sin enriquecer») y **sigue**: se
+   conservan los metadatos de la lista y el respaldo `yt-dlp` puede completar
+   lo que falte;
+3. nunca propaga el error, salvo la cancelación del usuario.
+
+La salida de `resolve` añade «Sin enriquecer: N pistas…» cuando aplica. Pruebas
+en `tests/test_resolver.py::TestAlbumRobustness` con un `get_album` que lanza
+`KeyError` (persistente y recuperable en el reintento).
