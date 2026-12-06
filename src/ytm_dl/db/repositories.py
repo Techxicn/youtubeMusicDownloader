@@ -67,6 +67,7 @@ _TRACK_COLUMNS: Final = (
     "file_path",
     "error_msg",
     "attempts",
+    "wanted",
     "created_at",
     "updated_at",
 )
@@ -115,6 +116,7 @@ def _row_to_track(row: sqlite3.Row) -> Track:
         file_path=row["file_path"],
         error_msg=row["error_msg"],
         attempts=row["attempts"],
+        wanted=bool(row["wanted"]),
         created_at=parse_timestamp(row["created_at"]),
         updated_at=parse_timestamp(row["updated_at"]),
     )
@@ -221,6 +223,16 @@ class TrackRepository:
         ).fetchone()
         return _row_to_track(row) if row is not None else None
 
+    def list_all(self, *, limit: int | None = None) -> list[Track]:
+        """Todas las pistas, de la más antigua a la más reciente (GUI)."""
+        sql = f"SELECT {', '.join(_TRACK_COLUMNS)} FROM tracks ORDER BY created_at, video_id"
+        params: tuple[Any, ...] = ()
+        if limit is not None:
+            sql += " LIMIT ?"
+            params = (int(limit),)
+        rows = self._conn.execute(sql, params).fetchall()
+        return [_row_to_track(row) for row in rows]
+
     def list_by_status(self, status: TrackStatus) -> list[Track]:
         """Pistas en un estado concreto, de la más antigua a la más reciente."""
         rows = self._conn.execute(
@@ -291,6 +303,7 @@ class TrackRepository:
         sql = (
             "UPDATE tracks SET status = ?, updated_at = ? WHERE video_id = ("
             "  SELECT video_id FROM tracks WHERE status = ? "
+            "  AND wanted = 1 "
             "  AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
             "  AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
             "      WHERE s.video_id = tracks.video_id AND s.accepted_at IS NULL) "
@@ -416,6 +429,17 @@ class TrackRepository:
         if cursor.rowcount == 0:
             raise TrackNotFoundError(f"no existe la pista {video_id!r}")
 
+    def set_wanted(self, video_ids: Iterable[str], *, wanted: bool, when: datetime) -> int:
+        """Marca pistas como «encoladas» o solo «conocidas» (sin descargar)."""
+        changed = 0
+        for video_id in video_ids:
+            cursor = self._conn.execute(
+                "UPDATE tracks SET wanted = ?, updated_at = ? WHERE video_id = ?",
+                (int(wanted), serialize_timestamp(when), video_id),
+            )
+            changed += int(cursor.rowcount or 0)
+        return changed
+
     def recover_downloading(self, when: datetime) -> int:
         """Pistas que quedaron en `downloading` (proceso caído) vuelven a `pending`."""
         cursor = self._conn.execute(
@@ -440,7 +464,7 @@ class TrackRepository:
     ) -> int:
         """Pistas en `pending` descargables (sin sugerencias sin confirmar)."""
         queued = (
-            "t.status = ? AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
+            "t.status = ? AND t.wanted = 1 AND NOT EXISTS (SELECT 1 FROM suggestions AS s "
             "WHERE s.video_id = t.video_id AND s.accepted_at IS NULL)"
         )
         if video_ids is not None:
@@ -522,6 +546,7 @@ class TrackRepository:
             track.file_path,
             track.error_msg,
             int(track.attempts),
+            int(track.wanted),
             serialize_timestamp(track.created_at),
             serialize_timestamp(track.updated_at),
         )
@@ -684,6 +709,17 @@ class SourceRepository:
             "SELECT COUNT(*) FROM source_tracks WHERE source_id = ?", (source_id,)
         ).fetchone()
         return int(row[0]) if row is not None else 0
+
+    def titles_by_track(self) -> dict[str, str]:
+        """`video_id` → título de la primera fuente que lo contiene (GUI)."""
+        rows = self._conn.execute(
+            "SELECT st.video_id AS video_id, s.title AS title FROM source_tracks AS st "
+            "JOIN sources AS s ON s.id = st.source_id ORDER BY s.id"
+        ).fetchall()
+        titles: dict[str, str] = {}
+        for row in rows:
+            titles.setdefault(row["video_id"], row["title"] or "")
+        return titles
 
     def count_tracks_by_status(
         self, source_id: int, *, include_removed: bool = False

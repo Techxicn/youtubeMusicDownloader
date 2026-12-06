@@ -140,7 +140,7 @@ class TestFfmpegChecks:
         assert checks["Python"].ok is True
         assert checks["directorio de música"].ok is True
         assert checks["base de datos"].ok is True
-        assert all(check.ok for check in checks.values()), checks
+        assert all(check.ok or check.optional for check in checks.values()), checks
 
     def test_ffmpeg_missing(self, fake_bin: Callable[[str, str], Path], music_dir: Path) -> None:
         fake_bin("ffprobe", FFPROBE_OK)
@@ -374,3 +374,29 @@ class TestDoctorCommand:
         assert "✔ ffmpeg libopus:" in output
         assert "✔ base de datos:" in output
         assert "Todo correcto." in output
+
+
+class TestOptionalChecks:
+    def test_missing_pyside6_is_informative_not_a_failure(
+        self, music_dir: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from ytm_dl.cli import doctor as doctor_module
+
+        initialize_database(db_path())[0].close()
+
+        def no_pyside(name: str) -> str:
+            if name == "PySide6":
+                raise doctor_module.importlib.metadata.PackageNotFoundError(name)
+            return doctor_module.importlib.metadata.version(name)
+
+        checks = doctor_module.collect_checks(
+            config=Config(music_dir=music_dir), package_version=no_pyside
+        )
+        pyside = [check for check in checks if check.name.startswith("PySide6")]
+        assert pyside and pyside[0].ok is False and pyside[0].optional is True
+
+        from ytm_dl.cli.main import _print_report
+
+        assert _print_report(checks) == 0
+        output = capsys.readouterr().out
+        assert "○ PySide6 (GUI): no instalado (opcional)" in output

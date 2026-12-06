@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from ytm_dl.config import Config
-from ytm_dl.core.errors import NetworkError, ResolveError
+from ytm_dl.core.errors import NetworkError, ResolveCancelled, ResolveError
 from ytm_dl.core.matching import CounterpartMatch, find_atv_counterpart, normalize_text
 from ytm_dl.core.urls import ParsedUrl
 from ytm_dl.logging_setup import get_logger
@@ -258,6 +258,7 @@ class Resolver:
         enrich: bool = True,
         cache_albums: bool = True,
         progress: ProgressFn | None = None,
+        cancel_event: Any | None = None,
         sleep: SleepFn = time.sleep,
         rng: RandomFn = random.uniform,
         clock: ClockFn = time.monotonic,
@@ -269,6 +270,7 @@ class Resolver:
         self.enrich = enrich
         self.cache_albums = cache_albums
         self.progress = progress
+        self._cancel = cancel_event
         self._sleep = sleep
         self._rng = rng
         self._clock = clock
@@ -460,6 +462,7 @@ class Resolver:
         seen: set[str] = set()
 
         for index, entry in enumerate(entries, start=1):
+            self._check_cancel()
             track, reason = self._normalize_entry(entry)
             if track is None:
                 skipped.append(
@@ -569,10 +572,29 @@ class Resolver:
                 track.cover_url = track.cover_url or metadata.cover_url
                 track.video_type = track.video_type or metadata.video_type
 
-    def enrich_many(self, tracks: Iterable[Track]) -> None:
-        """Enriquece solo estas pistas (ruta rápida del `sync`)."""
-        for track in tracks:
+    def enrich_many(
+        self,
+        tracks: Iterable[Track],
+        *,
+        progress: ProgressFn | None = None,
+        cancel_event: Any | None = None,
+    ) -> None:
+        """Enriquece solo estas pistas (ruta rápida del `sync` y 2.ª fase de la GUI)."""
+        items = list(tracks)
+        total = len(items)
+        for index, track in enumerate(items, start=1):
+            cancelled = (cancel_event is not None and cancel_event.is_set()) or (
+                self._cancel is not None and self._cancel.is_set()
+            )
+            if cancelled:
+                raise ResolveCancelled("resolución cancelada por el usuario")
             self._enrich(track)
+            if progress is not None:
+                progress(index, total)
+
+    def _check_cancel(self) -> None:
+        if self._cancel is not None and self._cancel.is_set():
+            raise ResolveCancelled("resolución cancelada por el usuario")
 
     def _lookup_counterpart(self, track: Track) -> None:
         """Para un OMV sin contraparte, busca su audio oficial (ATV) por título y duración."""

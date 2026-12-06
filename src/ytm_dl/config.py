@@ -350,6 +350,23 @@ def render_toml(config: Config) -> str:
     )
 
 
+def save_config(config: Config, path: Path | None = None) -> Path:
+    """Escribe la configuración sobrescribiendo de forma atómica (GUI).
+
+    Se escribe en un temporal dentro del mismo directorio y se renombra, así un
+    fallo no deja un `config.toml` a medias. `config` ya está validada.
+    """
+    target = Path(path).expanduser() if path is not None else config_path()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f".{target.name}.tmp")
+        temporary.write_text(render_toml(config), encoding="utf-8")
+        os.replace(temporary, target)
+    except OSError as exc:
+        raise ConfigError(f"no se pudo escribir {target}: {exc}") from exc
+    return target
+
+
 def write_config(config: Config, path: Path | None = None, *, force: bool = False) -> Path:
     """Escribe `config.toml` con `config`; no sobrescribe si existe salvo `force`."""
     target = Path(path).expanduser() if path is not None else config_path()
@@ -386,6 +403,7 @@ __all__ = [
     "logs_dir",
     "parse_config_data",
     "render_toml",
+    "save_config",
     "state_dir",
     "write_config",
 ]

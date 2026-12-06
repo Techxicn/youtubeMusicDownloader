@@ -94,6 +94,8 @@ class Track:
     file_path: str | None = None
     error_msg: str | None = None
     attempts: int = 0
+    #: False = conocida (vinculada a una fuente) pero no encolada por el usuario.
+    wanted: bool = True
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)
 

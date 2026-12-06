@@ -160,6 +160,15 @@ MIGRATIONS: Final[tuple[Migration, ...]] = (
             "ON suggestions (source_id, dismissed_at, accepted_at)",
         ),
     ),
+    Migration(
+        version=6,
+        description="pistas conocidas pero no encoladas (vista previa selectiva, fase 6)",
+        statements=(
+            "ALTER TABLE tracks ADD COLUMN wanted INTEGER NOT NULL DEFAULT 1 "
+            "CHECK (wanted IN (0, 1))",
+            "CREATE INDEX IF NOT EXISTS idx_tracks_wanted ON tracks (status, wanted)",
+        ),
+    ),
 )
 
 SCHEMA_VERSION: Final = max(migration.version for migration in MIGRATIONS)

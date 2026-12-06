@@ -456,7 +456,7 @@ class TestQueueStatusJson:
 
         assert main(["queue", "status", "--json"]) == 0
         data = json.loads(capsys.readouterr().out)
-        assert data["schema_version"] == 5
+        assert data["schema_version"] == 6
         assert data["counts"]["pending"] == 3
         assert data["sources"][0]["title"] == "Lista"
         assert data["sources"][0]["tracks"] == 3

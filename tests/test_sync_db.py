@@ -67,8 +67,8 @@ class TestMigrationV5:
             seed_v4(conn)
             applied = apply_migrations(conn)
 
-            assert [m.version for m in applied] == [5]
-            assert current_version(conn) == SCHEMA_VERSION == 5
+            assert [m.version for m in applied] == list(range(5, SCHEMA_VERSION + 1))
+            assert current_version(conn) == SCHEMA_VERSION >= 5
             assert "suggestions" in table_names(conn)
 
             source_columns = {

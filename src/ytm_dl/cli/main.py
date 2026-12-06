@@ -326,14 +326,14 @@ def _print_report(checks: Sequence[CheckResult]) -> int:
     print("Diagnóstico de ytm-dl")
     print("-" * 22)
     for check in results:
-        symbol = "✔" if check.ok else "✘"
+        symbol = "○" if check.optional and not check.ok else ("✔" if check.ok else "✘")
         detail = f" {check.detail}" if check.detail else ""
         print(f"{symbol} {check.name}:{detail}")
-        if check.hint and not check.ok:
+        if check.hint and not check.ok and not check.optional:
             for line in check.hint.splitlines():
                 print(f"    {line}")
 
-    failures = [check for check in results if not check.ok]
+    failures = [check for check in results if not check.ok and not check.optional]
     print()
     if failures:
         plural = "verificación" if len(failures) == 1 else "verificaciones"

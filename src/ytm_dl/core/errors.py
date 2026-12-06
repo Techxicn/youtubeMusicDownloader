@@ -19,6 +19,10 @@ class UnsupportedUrlError(ResolveError):
     """La URL no es de un tipo que sepamos resolver."""
 
 
+class ResolveCancelled(ResolveError):
+    """El usuario canceló la resolución (la GUI cierra la vista previa)."""
+
+
 class NetworkError(ResolveError):
     """Fallo de red o del servicio remoto (posiblemente transitorio)."""
 
@@ -48,6 +52,7 @@ __all__ = [
     "DownloadError",
     "NetworkError",
     "PermanentDownloadError",
+    "ResolveCancelled",
     "ResolveError",
     "TaggerError",
     "TransientDownloadError",

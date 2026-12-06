@@ -61,6 +61,8 @@ class CheckResult:
     ok: bool
     detail: str
     hint: str | None = None
+    #: Una comprobación opcional (p. ej. la GUI) no hace fallar el diagnóstico.
+    optional: bool = False
 
 
 def _run_capture(binary: str, arguments: Sequence[str], run: RunFn) -> str:
@@ -102,6 +104,23 @@ def has_libopus(codecs_output: str) -> bool:
             if len(flags) > 1 and flags[1] == "E":
                 return True
     return False
+
+
+def _check_pyside6(
+    package_version: Callable[[str], str] = importlib.metadata.version,
+) -> CheckResult:
+    """Presencia de PySide6 (opcional: solo hace falta para `ytm-dl gui`)."""
+    try:
+        version = package_version("PySide6")
+    except importlib.metadata.PackageNotFoundError:
+        return CheckResult(
+            "PySide6 (GUI)",
+            ok=False,
+            detail="no instalado (opcional)",
+            hint='instálalo con: pip install -e ".[gui]"',
+            optional=True,
+        )
+    return CheckResult("PySide6 (GUI)", ok=True, detail=f"{version}")
 
 
 def _check_python(python_version: Sequence[int]) -> CheckResult:
@@ -264,6 +283,7 @@ def collect_checks(
     checks.append(_check_js_runtime(which=which, run=runner))
 
     checks.extend(_check_packages(package_version))
+    checks.append(_check_pyside6(package_version))
     checks.append(_check_music_dir(config.music_dir))
     checks.append(_check_database(database))
     return checks

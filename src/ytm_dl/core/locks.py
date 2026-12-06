@@ -39,4 +39,17 @@ def single_instance(state_dir: Path, *, name: str = LOCK_FILENAME):
             os.close(fd)
 
 
-__all__ = ["LOCK_FILENAME", "AlreadyRunningError", "single_instance"]
+def queue_lock_available(state_dir: Path, *, name: str = LOCK_FILENAME) -> bool:
+    """¿Se puede tomar el bloqueo de la cola ahora mismo? (para la GUI)."""
+    path = Path(state_dir) / name
+    try:
+        with single_instance(state_dir, name=name):
+            return True
+    except AlreadyRunningError:
+        return False
+    except OSError:
+        # Sin permiso para crear el archivo: no bloqueamos la interfaz por eso.
+        return path.parent.exists()
+
+
+__all__ = ["LOCK_FILENAME", "AlreadyRunningError", "queue_lock_available", "single_instance"]
