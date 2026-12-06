@@ -28,6 +28,7 @@ from ytm_dl.core.errors import (
     PermanentDownloadError,
     TransientDownloadError,
 )
+from ytm_dl.core.text import format_speed, strip_ansi
 from ytm_dl.logging_setup import get_logger
 
 log = get_logger("core.downloader")
@@ -304,7 +305,9 @@ class YtDlpClient:
             total = status.get("total_bytes") or status.get("total_bytes_estimate")
             downloaded = status.get("downloaded_bytes") or 0
             percent = (downloaded / total * 100) if total else 0.0
-            progress(percent, status.get("_speed_str") or status.get("speed"))
+            # Solo campos numéricos: `_speed_str` trae ANSI de la consola y
+            # acababa pintado en la interfaz.
+            progress(percent, format_speed(status.get("speed")) or None)
 
         out_dir.mkdir(parents=True, exist_ok=True)
         selector = OPUS_FORMAT_SELECTOR if audio_format == "opus" else M4A_FORMAT_SELECTOR
@@ -355,7 +358,7 @@ class YtDlpClient:
 
 
 def _shorten(message: str, limit: int = 300) -> str:
-    one_line = " ".join(message.split())
+    one_line = " ".join(strip_ansi(message).split())
     return one_line if len(one_line) <= limit else one_line[: limit - 1] + "…"
 
 

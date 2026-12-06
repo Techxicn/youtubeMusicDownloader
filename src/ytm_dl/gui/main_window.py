@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -33,11 +34,13 @@ from ytm_dl.gui import strings
 from ytm_dl.gui.adapters import (
     CooldownLabelState,
     ObserverBridge,
+    app_settings,
     restore_geometry,
     save_geometry,
     theme_icon,
 )
 from ytm_dl.gui.models import (
+    COLUMN_DOWNLOADED,
     VIDEO_ID_ROLE,
     ProgressDelegate,
     QueueFilterProxy,
@@ -135,6 +138,8 @@ class MainWindow(QMainWindow):
 
         toolbar = self.addToolBar("principal")
         toolbar.setMovable(False)
+        # Iconos con etiqueta: sin texto no se entiende qué hace cada uno.
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         toolbar.addAction(self.action_preview)
         toolbar.addAction(self.action_subscriptions)
         toolbar.addAction(self.action_settings)
@@ -178,10 +183,25 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.setItemDelegateForColumn(4, ProgressDelegate(self.table))
         header = self.table.horizontalHeader()
-        header.setStretchLastSection(True)
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.setColumnWidth(0, 28)
-        for column, width in ((1, 190), (2, 320), (3, 250), (4, 130), (5, 110), (6, 200)):
+        for column, width in (
+            (1, 190),
+            (2, 320),
+            (3, 250),
+            (4, 130),
+            (5, 110),
+            (6, 200),
+            (7, 150),
+            (8, 320),
+            (9, 80),
+        ):
             self.table.setColumnWidth(column, width)
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._header_context_menu)
+        header.sortIndicatorChanged.connect(lambda *_: self._save_header_state())
+        self._restore_header_state()
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._context_menu)
         layout.addWidget(self.table, 1)
@@ -627,6 +647,76 @@ class MainWindow(QMainWindow):
             if video_id:
                 result.append(str(video_id))
         return result
+
+    # ------------------------------------------------------- columnas y orden
+    def _header_context_menu(self, position: object) -> None:
+        header = self.table.horizontalHeader()
+        menu = QMenu(self)
+        for column, title in enumerate(self.model.HEADERS):
+            if column == 0:
+                continue
+            action = menu.addAction(title or strings.COLUMNS_UNTITLED)
+            action.setCheckable(True)
+            action.setChecked(not header.isSectionHidden(column))
+            action.toggled.connect(
+                lambda visible, current=column: self._toggle_column(current, visible)
+            )
+        menu.addSeparator()
+        reset = menu.addAction(strings.COLUMNS_RESET)
+        reset.triggered.connect(self._reset_columns)
+        menu.exec(header.mapToGlobal(position))
+
+    def _toggle_column(self, column: int, visible: bool) -> None:
+        self.table.setColumnHidden(column, not visible)
+        self._save_header_state()
+
+    def _reset_columns(self) -> None:
+        header = self.table.horizontalHeader()
+        for column in range(len(self.model.HEADERS)):
+            header.setSectionHidden(column, column in strings.QUEUE_HIDDEN_COLUMNS)
+        for column, width in self._default_widths().items():
+            self.table.setColumnWidth(column, width)
+        self._save_header_state()
+
+    @staticmethod
+    def _default_widths() -> dict[int, int]:
+        return {
+            0: 28,
+            1: 190,
+            2: 320,
+            3: 250,
+            4: 130,
+            5: 110,
+            6: 200,
+            7: 150,
+            8: 320,
+            9: 80,
+        }
+
+    def _save_header_state(self) -> None:
+        header = self.table.horizontalHeader()
+        settings = app_settings()
+        settings.setValue("queue/header_state", header.saveState())
+        settings.setValue("queue/sort_column", int(header.sortIndicatorSection()))
+        settings.setValue("queue/sort_order", header.sortIndicatorOrder().value)
+
+    def _restore_header_state(self) -> None:
+        header = self.table.horizontalHeader()
+        settings = app_settings()
+        state = settings.value("queue/header_state")
+        if state is not None:
+            header.restoreState(state)
+        else:
+            for column in strings.QUEUE_HIDDEN_COLUMNS:
+                self.table.setColumnHidden(column, True)
+            for column, width in self._default_widths().items():
+                self.table.setColumnWidth(column, width)
+        column = settings.value("queue/sort_column")
+        order = settings.value("queue/sort_order")
+        if column is not None:
+            self.table.sortByColumn(int(column), Qt.SortOrder(int(order)))
+        else:
+            self.table.sortByColumn(COLUMN_DOWNLOADED, Qt.SortOrder.DescendingOrder)
 
     def _context_menu(self, position) -> None:
         index = self.table.indexAt(position)

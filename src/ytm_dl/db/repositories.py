@@ -790,12 +790,15 @@ class SourceRepository:
     def titles_by_track(self) -> dict[str, str]:
         """`video_id` → título de la primera fuente que lo contiene (GUI)."""
         rows = self._conn.execute(
-            "SELECT st.video_id AS video_id, s.title AS title FROM source_tracks AS st "
+            "SELECT st.video_id AS video_id, s.title AS title, s.type AS type, "
+            "s.id AS source_id FROM source_tracks AS st "
             "JOIN sources AS s ON s.id = st.source_id ORDER BY s.id"
         ).fetchall()
         titles: dict[str, str] = {}
         for row in rows:
-            titles.setdefault(row["video_id"], row["title"] or "")
+            # Nunca vacío: si la fuente no tiene título, tipo e id.
+            label = row["title"] or f"{row['type']} #{row['source_id']}"
+            titles.setdefault(row["video_id"], label)
         return titles
 
     def count_tracks_by_status(

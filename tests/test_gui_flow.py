@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QMessageBox
 
 from ytm_dl.cli.doctor import CheckResult
@@ -280,3 +280,33 @@ class TestConfigReload:
 
         assert window.config is nueva
         assert window.config.audio_format == "m4a"
+
+
+class TestColumnsPersistence:
+    def test_downloaded_is_visible_and_extra_columns_hidden(self, qtbot, gui_db: Config) -> None:
+        window = MainWindow(gui_db)
+        qtbot.addWidget(window)
+        window.show()
+
+        headers = [window.model.headerData(c, Qt.Orientation.Horizontal) for c in range(10)]
+        assert headers[7] == "Descargada"
+        assert window.table.isColumnHidden(8) is True  # Carpeta
+        assert window.table.isColumnHidden(9) is True  # Formato
+        assert window.table.isColumnHidden(7) is False
+
+    def test_visible_columns_and_sort_survive_a_restart(self, qtbot, gui_db: Config) -> None:
+        window = MainWindow(gui_db)
+        qtbot.addWidget(window)
+        window.show()
+        window.table.setColumnHidden(1, True)  # oculta Artista
+        window.table.sortByColumn(5, Qt.SortOrder.DescendingOrder)
+        window._save_header_state()
+        window.close()
+
+        second = MainWindow(gui_db)
+        qtbot.addWidget(second)
+        second.show()
+        assert second.table.isColumnHidden(1) is True
+        header = second.table.horizontalHeader()
+        assert header.sortIndicatorSection() == 5
+        assert header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Final, TextIO
 
 from ytm_dl.config import logs_dir
+from ytm_dl.core.text import strip_ansi
 
 LOG_FILENAME: Final = "ytm-dl.log"
 MAX_BYTES: Final = 1_000_000  # 1 MB
@@ -21,6 +22,19 @@ LOG_FORMAT: Final = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 DATE_FORMAT: Final = "%Y-%m-%d %H:%M:%S"
 
 _ROOT_LOGGER_NAME: Final = "ytm_dl"
+
+
+class _NoAnsiFilter(logging.Filter):
+    """Ningún registro acaba con secuencias de escape (consola, archivo o GUI)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = strip_ansi(record.msg)
+        if record.args:
+            record.args = tuple(
+                strip_ansi(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        return True
 
 
 def verbosity_to_level(verbosity: int) -> int:
@@ -55,11 +69,13 @@ def setup_logging(
         handler.close()
 
     formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
+    no_ansi = _NoAnsiFilter()
 
     console_level = verbosity_to_level(verbosity)
     console = logging.StreamHandler(console_stream if console_stream is not None else sys.stderr)
     console.setLevel(console_level)
     console.setFormatter(formatter)
+    console.addFilter(no_ansi)
     package_logger.addHandler(console)
 
     file_level = logging.DEBUG if verbosity >= 1 else logging.INFO
@@ -79,6 +95,7 @@ def setup_logging(
 
     file_handler.setLevel(file_level)
     file_handler.setFormatter(formatter)
+    file_handler.addFilter(no_ansi)
     package_logger.addHandler(file_handler)
     return log_file
 

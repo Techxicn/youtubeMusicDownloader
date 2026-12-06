@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Final
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, QSortFilterProxyModel, Qt
@@ -15,6 +17,12 @@ from ytm_dl.models import Track, TrackStatus
 PROGRESS_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 1
 VIDEO_ID_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 2
 STATUS_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 3
+#: Clave tipada para ordenar (nunca texto ya formateado).
+SORT_ROLE: Final = int(Qt.ItemDataRole.UserRole) + 4
+
+COLUMN_DOWNLOADED: Final = 7
+COLUMN_SIZE: Final = 5
+COLUMN_PROGRESS: Final = 4
 
 _STATUS_ICONS: Final = {
     "pending": ("view-list-details", "document-open"),
@@ -71,9 +79,44 @@ class QueueRow:
     percent: float = 0.0
     speed: str = ""
     size: str = "—"
+    size_bytes: int = 0
     source: str = ""
     error: str = ""
     file_path: str = ""
+    downloaded_at: datetime | None = None
+    audio_format: str = ""
+
+    def downloaded_text(self) -> str:
+        if self.downloaded_at is None:
+            return ""
+        return self.downloaded_at.astimezone().strftime("%Y-%m-%d %H:%M")
+
+    def downloaded_tooltip(self) -> str:
+        if self.downloaded_at is None:
+            return ""
+        return self.downloaded_at.astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+
+    def sort_key(self, column: int) -> Any:
+        """Clave tipada: números como números, fechas como epoch, texto en minúsculas."""
+        if column == COLUMN_DOWNLOADED:
+            return None if self.downloaded_at is None else self.downloaded_at.timestamp()
+        if column == COLUMN_SIZE:
+            return self.size_bytes
+        if column == COLUMN_PROGRESS:
+            return self.percent
+        if column == 0:
+            return self.status
+        return (
+            self.artist,
+            self.title,
+            self.album,
+            "",
+            "",
+            self.source,
+            "",
+            self.file_path,
+            self.audio_format,
+        )[column].lower()
 
     @classmethod
     def from_track(cls, track: Track, source: str = "") -> QueueRow:
@@ -85,13 +128,24 @@ class QueueRow:
             status=track.status.value,
             percent=100.0 if track.status is TrackStatus.DONE else 0.0,
             size=format_size(track.size_bytes),
+            size_bytes=int(track.size_bytes or 0),
             source=source,
             error=track.error_msg or "",
             file_path=track.file_path or "",
+            downloaded_at=track.downloaded_at,
+            audio_format=track.audio_format or _suffix(track.file_path),
         )
 
     def haystack(self) -> str:
-        return " ".join((self.artist, self.title, self.album, self.source)).lower()
+        return " ".join(
+            (self.artist, self.title, self.album, self.source, self.file_path, self.audio_format)
+        ).lower()
+
+
+def _suffix(path: str | None) -> str:
+    if not path:
+        return ""
+    return Path(path).suffix.lstrip(".").lower()
 
 
 class QueueTableModel(QAbstractTableModel):
@@ -134,11 +188,22 @@ class QueueTableModel(QAbstractTableModel):
                 None,  # la barra la pinta el delegate
                 row.speed or row.size,
                 row.source,
+                row.downloaded_text(),
+                row.file_path,
+                row.audio_format,
             )[column]
         if role == Qt.ItemDataRole.DecorationRole and column == 0:
             return status_icon(row.status)
         if role == Qt.ItemDataRole.ToolTipRole:
+            if column == COLUMN_DOWNLOADED:
+                return row.downloaded_tooltip() or None
+            if column == 8:
+                return row.file_path or None
+            if column == 9:
+                return row.audio_format or None
             return row.error or None
+        if role == SORT_ROLE:
+            return row.sort_key(column)
         if role == Qt.ItemDataRole.ForegroundRole and row.status == "error":
             return QColor("#c0392b")
         if role == PROGRESS_ROLE:
@@ -178,8 +243,11 @@ class QueueTableModel(QAbstractTableModel):
         row.album = track.album or ""
         row.status = track.status.value
         row.size = format_size(track.size_bytes)
+        row.size_bytes = int(track.size_bytes or 0)
         row.error = track.error_msg or ""
         row.file_path = track.file_path or ""
+        row.downloaded_at = track.downloaded_at
+        row.audio_format = track.audio_format or _suffix(track.file_path)
         if source is not None:
             row.source = source
         if row.status in {"done", "error"}:
@@ -209,6 +277,10 @@ class QueueTableModel(QAbstractTableModel):
             row = self._rows[position]
             row.status = track.status.value
             row.size = format_size(track.size_bytes)
+            row.size_bytes = int(track.size_bytes or 0)
+            row.downloaded_at = track.downloaded_at
+            row.file_path = track.file_path or ""
+            row.audio_format = track.audio_format or _suffix(track.file_path)
             row.error = track.error_msg or ""
             if row.status in {"done", "error"}:
                 row.percent = 100.0 if row.status == "done" else 0.0
@@ -237,12 +309,25 @@ def _ranges(positions: list[int]) -> list[tuple[int, int]]:
 
 
 class QueueFilterProxy(QSortFilterProxyModel):
-    """Filtro por estado + búsqueda de texto."""
+    """Filtro por estado + búsqueda de texto + orden tipado y estable.
+
+    `lessThan` usa claves numéricas (bytes, porcentaje, epoch) en vez del texto
+    formateado, y agrupa las pistas sin fecha de descarga al final en **ambos**
+    sentidos (Qt invierte los argumentos al ordenar descendente, así que basta
+    con declarar «sin fecha» mayor que cualquier fecha).
+    """
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._status = "all"
         self._text = ""
+        self._order = Qt.SortOrder.AscendingOrder
+        self.setSortRole(SORT_ROLE)
+        self.setDynamicSortFilter(True)
+
+    def sort(self, column: int, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder) -> None:
+        self._order = order
+        super().sort(column, order)
 
     def set_status_filter(self, status: str) -> None:
         self._status = status
@@ -255,6 +340,33 @@ class QueueFilterProxy(QSortFilterProxyModel):
     def _invalidate_rows(self) -> None:
         self.beginFilterChange()
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+
+    def lessThan(self, left: QModelIndex, right: QModelIndex) -> bool:
+        model = self.sourceModel()
+        if not isinstance(model, QueueTableModel):
+            return super().lessThan(left, right)
+        a = model.row_data(left.row())
+        b = model.row_data(right.row())
+        if a is None or b is None:
+            return False
+        column = left.column()
+        key_a = a.sort_key(column)
+        key_b = b.sort_key(column)
+        if key_a is None or key_b is None:
+            # Sin fecha de descarga: siempre al final. Qt ordena ascendente con
+            # `lessThan` y luego invierte para descendente, así que en
+            # descendente hay que declararlas *menores* para que acaben al final.
+            if key_a is None and key_b is None:
+                return (a.title.lower(), a.video_id) < (b.title.lower(), b.video_id)
+            if self._order == Qt.SortOrder.DescendingOrder:
+                return key_a is None
+            return key_b is None
+        if key_a != key_b:
+            return bool(key_a < key_b)
+        # Secundario estable: título y, si empatan, video_id.
+        if a.title.lower() != b.title.lower():
+            return a.title.lower() < b.title.lower()
+        return a.video_id < b.video_id
 
     def filterAcceptsRow(self, row: int, parent: QModelIndex) -> bool:
         model = self.sourceModel()
@@ -569,7 +681,9 @@ class ProgressDelegate(QStyledItemDelegate):
 
 
 __all__ = [
+    "COLUMN_DOWNLOADED",
     "PROGRESS_ROLE",
+    "SORT_ROLE",
     "STATUS_ROLE",
     "VIDEO_ID_ROLE",
     "PreviewFilterProxy",

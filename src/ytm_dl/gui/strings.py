@@ -11,10 +11,10 @@ from typing import Final
 APP_NAME: Final = "ytm-dl"
 
 # ---------------------------------------------------------------- ventanas
-MAIN_TITLE: Final = "ytm-dl — Cola de descargas"
-PREVIEW_TITLE: Final = "ytm-dl — Vista previa"
-SUBSCRIPTIONS_TITLE: Final = "ytm-dl — Suscripciones"
-SETTINGS_TITLE: Final = "ytm-dl — Ajustes"
+MAIN_TITLE: Final = "Cola de descargas"
+PREVIEW_TITLE: Final = "Vista previa"
+SUBSCRIPTIONS_TITLE: Final = "Suscripciones"
+SETTINGS_TITLE: Final = "Ajustes"
 
 MENU_FILE: Final = "&Archivo"
 MENU_VIEW: Final = "&Ver"
@@ -33,7 +33,22 @@ BUTTON_SUBSCRIPTIONS: Final = "Suscripciones"
 BUTTON_SETTINGS: Final = "Ajustes"
 
 # ---------------------------------------------------------------- cola
-QUEUE_HEADERS: Final = ("", "Artista", "Título", "Álbum", "Progreso", "Vel./Tamaño", "Fuente")
+QUEUE_HEADERS: Final = (
+    "",
+    "Artista",
+    "Título",
+    "Álbum",
+    "Progreso",
+    "Vel./Tamaño",
+    "Fuente",
+    "Descargada",
+    "Carpeta",
+    "Formato",
+)
+#: Columnas ocultas de inicio (se pueden mostrar desde el menú del encabezado).
+QUEUE_HIDDEN_COLUMNS: Final = (8, 9)
+COLUMNS_UNTITLED: Final = "Columna"
+COLUMNS_RESET: Final = "Restablecer columnas"
 BUTTON_START: Final = "Iniciar"
 BUTTON_PAUSE: Final = "Pausar"
 BUTTON_RESUME: Final = "Reanudar"

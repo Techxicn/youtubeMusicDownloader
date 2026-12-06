@@ -184,3 +184,59 @@ class TestSuggestionsModel:
         )
         assert model.checked_ids() == ["bbb"]
         assert model.data(model.index(1, 7), Qt.ItemDataRole.DisplayRole) == "posible duplicado"
+
+
+class TestSorting:
+    def build(self, qapp, rows):
+        model = QueueTableModel()
+        model.load(rows)
+        proxy = QueueFilterProxy()
+        proxy.setSourceModel(model)
+        return model, proxy
+
+    def test_size_and_downloaded_sort_numerically(self, qapp) -> None:
+        from datetime import UTC, datetime
+
+        big = QueueRow(video_id="big00000001", title="B", size_bytes=6_800_000, size="6.5 MiB")
+        small = QueueRow(video_id="sml00000001", title="A", size_bytes=5_900_000, size="5.6 MiB")
+        model, proxy = self.build(qapp, [big, small])
+        proxy.sort(5, Qt.SortOrder.AscendingOrder)
+        assert [proxy.index(r, 2).data() for r in range(2)] == ["A", "B"]
+        proxy.sort(5, Qt.SortOrder.DescendingOrder)
+        assert [proxy.index(r, 2).data() for r in range(2)] == ["B", "A"]
+
+        old = QueueRow(
+            video_id="old00000001",
+            title="Vieja",
+            downloaded_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        new = QueueRow(
+            video_id="new00000001",
+            title="Nueva",
+            downloaded_at=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+        model.load([old, new, QueueRow(video_id="no000000001", title="Sin fecha")])
+        proxy.sort(7, Qt.SortOrder.DescendingOrder)
+        assert [proxy.index(r, 2).data() for r in range(3)] == ["Nueva", "Vieja", "Sin fecha"]
+        proxy.sort(7, Qt.SortOrder.AscendingOrder)
+        assert [proxy.index(r, 2).data() for r in range(3)] == ["Vieja", "Nueva", "Sin fecha"]
+
+    def test_two_thousand_rows_sort_quickly(self, qapp) -> None:
+        from datetime import UTC, datetime, timedelta
+
+        base = datetime(2025, 1, 1, tzinfo=UTC)
+        rows = [
+            QueueRow(
+                video_id=f"vid{index:08d}",
+                title=f"Tema {index:04d}",
+                size_bytes=(index * 7919) % 9_000_000,
+                downloaded_at=base + timedelta(hours=index) if index % 3 else None,
+            )
+            for index in range(2000)
+        ]
+        _model, proxy = self.build(qapp, rows)
+        started = time.perf_counter()
+        proxy.sort(7, Qt.SortOrder.DescendingOrder)
+        assert proxy.rowCount() == 2000
+        elapsed = time.perf_counter() - started
+        assert elapsed < 1.0
