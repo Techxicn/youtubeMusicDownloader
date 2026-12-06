@@ -1,5 +1,22 @@
 # ytm-dl — historial
 
+## 1.0.1 (2026-12-06)
+
+Corrección de arranque de la GUI e instalación más robusta.
+
+- **Arreglado** `ytm-dl gui` / `ytm-dl-gui`: un `app.py` sobrescrito hacía que el
+  ImportError se confundiera con «falta PySide6». Ahora solo un
+  `ModuleNotFoundError` de PySide6 muestra esa sugerencia; cualquier otro
+  ImportError enseña su traza real.
+- Nuevo `ytm-dl gui --check`: crea la `QApplication` en `offscreen`, valida la
+  ventana y sale con 0 (o con el error real).
+- `scripts/install.sh` instala **sin `-e`** por defecto (`--dev` para editable);
+  añade de forma idempotente el bloque `# >>> ytm-dl >>>` al arranque de bash,
+  zsh o fish y `~/.config/environment.d/ytm-dl.conf`, verifica el comando en una
+  shell nueva y avisa de copias en conflicto sin borrar nada.
+- `doctor` muestra el ejecutable en uso, su Python, si es editable y duplicados
+  en el PATH.
+
 ## 1.0.0 (2026-12-06)
 
 Primera versión estable. Cierra las siete fases del proyecto.

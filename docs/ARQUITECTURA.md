@@ -125,4 +125,4 @@ comprueba que el enlace apunta al inodo actual: así `--force` y
 * Hallazgos con datos reales: `docs/fase2…fase6b_hallazgos.md`.
 * Problemas frecuentes: `docs/SOLUCION_DE_PROBLEMAS.md`.
 * Prueba manual de escritorio: `docs/fase7_checklist_manual.md`.
-* Pruebas: `tests/` (657 sin red; `-m network` para descargas reales).
+* Pruebas: `tests/` (666 sin red; `-m network` para descargas reales).

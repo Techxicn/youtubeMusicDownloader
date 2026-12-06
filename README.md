@@ -5,7 +5,7 @@ Herramienta personal de escritorio para Linux (Fedora) que descarga música de
 etiquetas y portada incrustadas, cola persistente, suscripciones con detección
 de novedades y una GUI nativa opcional.
 
-Versión **1.0.0**. Todo el contenido es público: no hay autenticación, cookies
+Versión **1.0.1**. Todo el contenido es público: no hay autenticación, cookies
 ni soporte para listas privadas.
 
 ## Qué hace
@@ -40,9 +40,14 @@ El script:
    comandos exactos de `dnf` (incluida RPM Fusion) y **pregunta antes de usar
    `sudo`**;
 2. crea el entorno en `~/.local/share/ytm-dl/venv` e instala el proyecto con la
-   GUI;
-3. deja `~/.local/bin/ytm-dl` y `~/.local/bin/ytm-dl-gui` (avisa si ese
-   directorio no está en `PATH`);
+   GUI **sin `-e`**: la aplicación instalada no depende de la carpeta del
+   repositorio (usa `bash scripts/install.sh --dev` para desarrollo editable);
+3. deja `~/.local/bin/ytm-dl` y `~/.local/bin/ytm-dl-gui`; si ese directorio no
+   estaba en `PATH`, añade un bloque marcado `# >>> ytm-dl >>>` al arranque de
+   bash/zsh/fish y crea `~/.config/environment.d/ytm-dl.conf` para la sesión
+   gráfica. Es idempotente y `uninstall.sh` quita solo ese bloque. Al final
+   verifica el comando en una shell nueva; abre una terminal nueva (o
+   `exec $SHELL`) para usarlo;
 4. ejecuta `config init` (sin sobrescribir), `db init` (con **copia de
    seguridad automática** si hay migraciones pendientes) y `doctor`;
 5. instala la entrada de menú y el icono. El **timer no se activa**.
@@ -54,6 +59,13 @@ alternativas o pruebas:
 YTM_DL_PREFIX=~/pruebas/ytm-dl YTM_DL_BIN_DIR=~/pruebas/bin \
 XDG_CONFIG_HOME=~/pruebas/config XDG_DATA_HOME=~/pruebas/data \
 bash scripts/install.sh
+```
+
+Comprobación de la GUI sin abrir ventana:
+
+```bash
+ytm-dl gui --check      # Qt en offscreen; 0 o el error real
+ytm-dl doctor           # incluye ejecutable en uso, Python, editable y duplicados
 ```
 
 ### Actualizar
@@ -265,7 +277,7 @@ ruff check src tests tools && ruff format --check src tests tools
 Reglas del proyecto: `core/` y `db/` no importan `gui/` ni `cli/`; la CLI
 funciona sin PySide6; nada de lógica de negocio en la GUI.
 
-## Limitaciones conocidas (1.0.0)
+## Limitaciones conocidas (1.0.1)
 
 * **Restricción de edad**: algunas pistas exigen sesión; sin autenticación
   quedan en `error` («Sign in to confirm your age»). No hay solución dentro del

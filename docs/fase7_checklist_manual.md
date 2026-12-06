@@ -32,6 +32,15 @@ ytm-dl --version      # debe decir 1.0.0 (si usas el venv del repo)
 4. Repite `bash scripts/install.sh`.
    * **Esperado**: «Entorno virtual ya existente», termina igual, sin errores.
 
+## 1b. Comando en una shell nueva y comprobación de la GUI
+
+1. Abre una **terminal nueva** (o `exec $SHELL`).
+2. `command -v ytm-dl` → debe apuntar a `~/.local/bin/ytm-dl`.
+3. `cd /tmp && ytm-dl --version && ytm-dl gui --check`.
+   * **Esperado**: 1.0.1 y «GUI OK · Qt … · offscreen · ventana … · icono sí».
+4. `ytm-dl doctor` → línea «ejecutable en uso» con la ruta instalada, su Python,
+   si es editable y ⚠ si hay copias en PATH (no se borra ninguna).
+
 ## 2. Menú de aplicaciones, icono y Wayland
 
 1. Abre la vista de actividades y busca **ytm-dl**.
