@@ -244,6 +244,46 @@ def cmd_queue_run(args: argparse.Namespace) -> int:
         conn.close()
 
 
+def status_payload(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Estado completo de la cola, listo para `--json` y para la GUI."""
+    from ytm_dl.cli.sub_cmd import source_payload
+    from ytm_dl.db.repositories import SourceRepository
+
+    repo = TrackRepository(conn)
+    counts = repo.count_by_status()
+    now = utcnow()
+    waiting = repo.waiting_retry(now, limit=MAX_LINES)
+    errors = repo.list_by_status(TrackStatus.ERROR)
+    sources = SourceRepository(conn).list_subscribed()
+    return {
+        "database": str(db_path()),
+        "schema_version": SCHEMA_VERSION,
+        "counts": {status.value: counts.get(status.value, 0) for status in TrackStatus},
+        "total": sum(counts.values()),
+        "pending_retries": [
+            {
+                "video_id": track.video_id,
+                "title": track.title,
+                "attempts": track.attempts,
+                "next_attempt_at": track.next_attempt_at.isoformat()
+                if track.next_attempt_at
+                else None,
+            }
+            for track in waiting
+        ],
+        "errors": [
+            {
+                "video_id": track.video_id,
+                "title": track.title,
+                "kind": track.last_error_kind,
+                "message": track.error_msg,
+            }
+            for track in errors
+        ],
+        "sources": [source_payload(conn, source) for source in sources],
+    }
+
+
 def cmd_queue_status(args: argparse.Namespace) -> int:
     conn, _before, _after = initialize_database(db_path())
     try:
@@ -253,6 +293,12 @@ def cmd_queue_status(args: argparse.Namespace) -> int:
         waiting = repo.waiting_retry(now, limit=MAX_LINES)
         errors = repo.list_by_status(TrackStatus.ERROR)
         total = sum(counts.values())
+
+        if getattr(args, "json", False):
+            import json
+
+            print(json.dumps(status_payload(conn), ensure_ascii=False, indent=2))
+            return 0
 
         print(f"Base de datos: {db_path()} (esquema v{SCHEMA_VERSION})")
         print(f"Pistas: {total}")
@@ -271,6 +317,15 @@ def cmd_queue_status(args: argparse.Namespace) -> int:
             print("Últimos errores:")
             for track in errors[-MAX_LINES:]:
                 print(f"  - {track.video_id} · {track.title}: {(track.error_msg or '')[:120]}")
+
+        from ytm_dl.cli.sub_cmd import render_source_line
+        from ytm_dl.db.repositories import SourceRepository
+
+        subscribed = SourceRepository(conn).list_subscribed()
+        if subscribed:
+            print("Suscripciones:")
+            for source in subscribed:
+                print("  " + render_source_line(conn, source))
         return 0
     finally:
         conn.close()
@@ -349,4 +404,5 @@ __all__ = [
     "format_duration",
     "format_size",
     "print_summary",
+    "status_payload",
 ]

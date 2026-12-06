@@ -28,11 +28,17 @@ from ytm_dl.core.errors import (
 from ytm_dl.core.persist import SaveSummary, save_resolution
 from ytm_dl.core.resolver import ResolveResult
 from ytm_dl.core.space import estimate_required, free_bytes
+from ytm_dl.core.subscriptions import (
+    SubscriptionError,
+    SubscriptionOptions,
+    ensure_subscribable,
+    subscribe,
+)
 from ytm_dl.core.urls import parse_url
 from ytm_dl.db import initialize_database
-from ytm_dl.db.repositories import TrackRepository
+from ytm_dl.db.repositories import SourceRepository, TrackRepository
 from ytm_dl.logging_setup import get_logger
-from ytm_dl.models import SourceType
+from ytm_dl.models import SourceType, TrackStatus, utcnow
 
 log = get_logger("cli.download")
 
@@ -179,6 +185,13 @@ def cmd_download(args: argparse.Namespace) -> int:
                     print(line)
                 return 0
 
+            if args.subscribe:
+                try:
+                    ensure_subscribable(parsed)
+                except SubscriptionError as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+
             try:
                 parsed_type, result, saved = _resolve_and_save(
                     args.target, conn, config, limit=args.limit
@@ -187,6 +200,28 @@ def cmd_download(args: argparse.Namespace) -> int:
                 print(f"error al resolver: {exc}", file=sys.stderr)
                 return 1
 
+            if args.subscribe:
+                if result.incomplete:
+                    print(
+                        "error: la lista llegó incompleta y no se suscribe nada",
+                        file=sys.stderr,
+                    )
+                    return 1
+                try:
+                    options = SubscriptionOptions(
+                        format=args.format or config.audio_format,
+                        target_dir=str(Path(args.dest).expanduser()) if args.dest else None,
+                    )
+                except SubscriptionError as exc:
+                    print(f"error: {exc}", file=sys.stderr)
+                    return 2
+                summary = subscribe(conn, parsed, result, options=options)
+                print(
+                    f"✔ Suscrito a «{result.title or parsed.url}» · "
+                    f"{summary.tracks} pistas en la línea base · fuente #{summary.source_id}"
+                )
+                return 0
+
             if args.dry_run:
                 for line in _render_list_plan(
                     conn, result, saved, parsed_type, config, Path(args.dest) if args.dest else None
@@ -194,6 +229,33 @@ def cmd_download(args: argparse.Namespace) -> int:
                     print(line)
                 return 0
 
+            # Las opciones de la suscripción mandan sobre la configuración global
+            # (los flags explícitos de la CLI siguen ganando).
+            effective = config
+            audio_format = args.format
+            dest_path = Path(args.dest).expanduser() if args.dest else None
+            source = SourceRepository(conn).get(saved.source_id)
+            if source is not None and source.subscribed:
+                from ytm_dl.cli.sub_cmd import source_options
+
+                effective, options = source_options(source, config)
+                audio_format = args.format or options.format
+                if dest_path is None and options.target_dir:
+                    dest_path = Path(options.target_dir).expanduser()
+
+            if args.force:
+                pending_now = 0
+                for track in SourceRepository(conn).list_tracks(saved.source_id):
+                    if track.status is TrackStatus.DOWNLOADING:
+                        continue
+                    TrackRepository(conn).requeue(
+                        track.video_id, reset_attempts=True, when=utcnow()
+                    )
+                    pending_now += 1
+                print(
+                    f"--force: {pending_now} pistas de la fuente vuelven a la cola",
+                    file=sys.stderr,
+                )
             print(
                 f"Fuente: {result.title or '(sin título)'} [{parsed_type.value}] · "
                 f"{len(result.tracks)} pistas",
@@ -201,10 +263,10 @@ def cmd_download(args: argparse.Namespace) -> int:
             )
             return execute_queue(
                 conn,
-                config,
+                effective,
                 source_id=saved.source_id,
-                audio_format=args.format,
-                dest=Path(args.dest).expanduser() if args.dest else None,
+                audio_format=audio_format,
+                dest=dest_path,
                 ignore_space=args.ignore_space,
             )
 

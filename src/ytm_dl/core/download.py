@@ -265,7 +265,14 @@ class DownloadService:
         if cover and final_path.parent.name != ALBUM_FALLBACK:
             album_cover = save_album_cover(cover, final_path.parent)
 
+        previous = Path(track.file_path) if track.file_path else None
         self._mover(audio.path, final_path)
+        if previous is not None and previous != final_path:
+            removed = _remove_stale_file(previous, Path(config.music_dir))
+            if removed:
+                log.info("Eliminado el archivo anterior de %s: %s", track.video_id, previous)
+            else:
+                warnings.append(f"quedó un archivo anterior fuera del destino: {previous}")
 
         self.tracks.mark_done(
             track.video_id,
@@ -317,6 +324,18 @@ class DownloadService:
     @staticmethod
     def _belongs_to(track: Track, path: Path) -> bool:
         return track.file_path is not None and Path(track.file_path) == path
+
+
+def _remove_stale_file(path: Path, music_dir: Path) -> bool:
+    """Borra el archivo antiguo de una pista re-descargada, solo dentro de music_dir."""
+    try:
+        if not path.exists() or not path.resolve().is_relative_to(music_dir.resolve()):
+            return False
+        path.unlink()
+    except OSError as exc:  # pragma: no cover - permisos raros
+        log.warning("No se pudo borrar %s: %s", path, exc)
+        return False
+    return True
 
 
 def _preview_tags(track: Track) -> dict[str, str]:

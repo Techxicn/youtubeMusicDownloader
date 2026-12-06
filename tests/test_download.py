@@ -15,7 +15,7 @@ from ytm_dl.core.downloader import AudioDownload, RawDownload
 from ytm_dl.core.errors import PermanentDownloadError, TaggerError, TransientDownloadError
 from ytm_dl.core.tagger import TagResult
 from ytm_dl.db import TrackRepository
-from ytm_dl.models import Track, TrackStatus
+from ytm_dl.models import Track, TrackStatus, utcnow
 
 
 class FakeDownloader:
@@ -410,3 +410,38 @@ class TestDownloadOne:
         )
         with pytest.raises(PermanentDownloadError, match="no está en la base de datos"):
             svc.download_one("no-existe")
+
+
+class TestForceRedownload:
+    def test_stale_file_is_removed_when_the_path_changes(
+        self,
+        service: tuple[Any, Any, Any, Any],
+        music_dir: Path,
+    ) -> None:
+        svc = service[0]
+        old = music_dir / "Sencillos" / "viejo.opus"
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_bytes(b"viejo")
+        TrackRepository(svc.conn).mark_done("dQw4w9WgXcQ", file_path=str(old), when=utcnow())
+
+        outcome = svc.download_one("dQw4w9WgXcQ", force=True)
+
+        assert outcome.path is not None and outcome.path != old
+        assert outcome.path.exists()
+        assert not old.exists()
+
+    def test_stale_file_outside_music_dir_is_kept(
+        self,
+        service: tuple[Any, Any, Any, Any],
+        music_dir: Path,
+        tmp_path: Path,
+    ) -> None:
+        svc = service[0]
+        outside = tmp_path / "fuera.opus"
+        outside.write_bytes(b"ajeno")
+        TrackRepository(svc.conn).mark_done("dQw4w9WgXcQ", file_path=str(outside), when=utcnow())
+
+        outcome = svc.download_one("dQw4w9WgXcQ", force=True)
+
+        assert outside.exists()
+        assert any("archivo anterior fuera del destino" in warning for warning in outcome.warnings)

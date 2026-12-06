@@ -23,6 +23,8 @@ from ytm_dl.cli.queue_cmd import (
     cmd_queue_verify,
 )
 from ytm_dl.cli.resolve_cmd import DEFAULT_RADIO_LIMIT, cmd_resolve, positive_int
+from ytm_dl.cli.sub_cmd import cmd_sub_add, cmd_sub_list, cmd_sub_remove
+from ytm_dl.cli.sync_cmd import cmd_sync_entry
 from ytm_dl.config import ConfigError, load_config
 from ytm_dl.logging_setup import get_logger, setup_logging
 
@@ -178,6 +180,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="no comprobar el espacio libre antes de la cola",
     )
+    download_parser.add_argument(
+        "--subscribe",
+        action="store_true",
+        help="suscribe la playlist/álbum en vez de descargarla ahora",
+    )
     download_parser.set_defaults(func=cmd_download)
 
     queue_parser = subparsers.add_parser("queue", help="gestiona la cola de descargas")
@@ -202,6 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = queue_actions.add_parser(
         "status", parents=[verbosity], help="muestra el estado de la cola"
     )
+    status_parser.add_argument("--json", action="store_true", help="solo datos JSON")
     status_parser.set_defaults(func=cmd_queue_status)
 
     retry_parser = queue_actions.add_parser(
@@ -217,6 +225,69 @@ def build_parser() -> argparse.ArgumentParser:
         "verify", parents=[verbosity], help="comprueba que cada pista done tenga su archivo"
     )
     verify_parser.set_defaults(func=cmd_queue_verify)
+
+    sub_parser = subparsers.add_parser("sub", help="gestiona las suscripciones")
+    sub_actions = sub_parser.add_subparsers(dest="sub_action", metavar="ACCIÓN")
+    sub_actions.required = True
+
+    add_parser = sub_actions.add_parser(
+        "add", parents=[verbosity], help="suscribe una playlist o un álbum"
+    )
+    add_parser.add_argument("url", help="enlace de la playlist o del álbum")
+    add_parser.add_argument("--dest", metavar="DIR", default=None, help="carpeta de destino")
+    add_parser.add_argument(
+        "--format", choices=("opus", "m4a"), default=None, help="formato para esta suscripción"
+    )
+    add_parser.add_argument(
+        "--template", metavar="T", default=None, help="plantilla de nombres para esta suscripción"
+    )
+    add_parser.add_argument(
+        "--download-now", action="store_true", help="descarga lo que falte tras suscribirse"
+    )
+    add_parser.add_argument(
+        "--limit",
+        type=positive_int,
+        default=DEFAULT_RADIO_LIMIT,
+        metavar="N",
+        help="máximo de pistas al resolver (por defecto 100)",
+    )
+    add_parser.add_argument(
+        "--ignore-space", action="store_true", help="no comprobar el espacio libre"
+    )
+    add_parser.set_defaults(func=cmd_sub_add)
+
+    list_parser = sub_actions.add_parser(
+        "list", parents=[verbosity], help="lista las suscripciones"
+    )
+    list_parser.add_argument("--json", action="store_true", help="solo datos JSON")
+    list_parser.set_defaults(func=cmd_sub_list)
+
+    remove_parser = sub_actions.add_parser(
+        "remove", parents=[verbosity], help="elimina una suscripción (sin borrar archivos)"
+    )
+    remove_parser.add_argument("target", metavar="ID|URL")
+    remove_parser.set_defaults(func=cmd_sub_remove)
+
+    sync_parser = subparsers.add_parser(
+        "sync",
+        parents=[verbosity],
+        help="revisa suscripciones: sync [id|url] · sync suggestions|accept|dismiss",
+    )
+    sync_parser.add_argument(
+        "args",
+        nargs="*",
+        metavar="ARG",
+        help="id/url a revisar, o la acción (suggestions, accept, dismiss) y sus video_ids",
+    )
+    sync_parser.add_argument(
+        "--all", action="store_true", help="todas (review) o todas las sugerencias (accept)"
+    )
+    sync_parser.add_argument("--yes", "-y", action="store_true", help="acepta sin preguntar")
+    sync_parser.add_argument("--dry-run", action="store_true", help="no descarga ni encola nada")
+    sync_parser.add_argument("--json", action="store_true", help="solo datos JSON")
+    sync_parser.add_argument("--source", metavar="ID|URL", default=None, help="filtra por fuente")
+    sync_parser.add_argument("--no-run", action="store_true", help="acepta pero no ejecuta la cola")
+    sync_parser.set_defaults(func=cmd_sync_entry)
 
     return parser
 
