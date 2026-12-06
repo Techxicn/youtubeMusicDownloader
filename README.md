@@ -1,330 +1,289 @@
 # ytm-dl
 
-Herramienta personal de escritorio para Linux (objetivo: **Fedora**) que descarga
-música de **YouTube Music** a una biblioteca local, sin recodificar el audio y
-conservando etiquetas y portada.
+Herramienta personal de escritorio para Linux (Fedora) que descarga música de
+**YouTube Music** a una biblioteca local **sin recodificar el audio**, con
+etiquetas y portada incrustadas, cola persistente, suscripciones con detección
+de novedades y una GUI nativa opcional.
 
-Estado actual: **fase 6b** — a la CLI (resolver, descargar listas, cola
-persistente, suscripciones, `sync`, `library upgrade` y carpetas de playlist) se
-suma una **GUI opcional en PySide6** con cuatro ventanas: cola, vista previa,
-suscripciones y ajustes. La GUI es una capa fina sobre el mismo núcleo y la CLI sigue
-funcionando sin PySide6 instalado.
+Versión **1.0.0**. Todo el contenido es público: no hay autenticación, cookies
+ni soporte para listas privadas.
 
-Todo el contenido que procesa es público: no hay autenticación, ni cookies, ni
-soporte para playlists privadas.
+## Qué hace
 
-## Requisitos en Fedora
+* Resuelve enlaces de **canción, álbum, playlist y radio** y rellena artista,
+  título, álbum, año, duración y portada (ytmusicapi, con yt-dlp de respaldo).
+* Descarga el mejor stream disponible (Opus preferido; M4A como respaldo) y
+  escribe las etiquetas y la portada en el propio archivo. **Nunca recodifica**:
+  Opus viaja en Ogg con `ffmpeg -c:a copy`.
+* Cola persistente: concurrencia 1–3, reintentos con espera creciente,
+  reanudación tras `Ctrl+C`, `kill -9` o reinicio, y bloqueo de instancia única.
+* Suscripciones a playlists y álbumes: `sync` detecta novedades en ~1,5 s por
+  lista y las deja como **sugerencias** que tú aceptas antes de descargar.
+* Cada playlist obtiene además su carpeta `Playlists/<Nombre>/` con enlaces
+  físicos (cero espacio extra) y su `.m3u8` en el orden original.
+* GUI PySide6 con cuatro ventanas (cola, vista previa, suscripciones y ajustes),
+  tema del sistema y trabajo en hilos.
+* Revisión automática opcional por timer de systemd con **notificación de
+  escritorio**, sin descargar nada.
 
-* Python **3.11 o superior** (`sudo dnf install python3`).
-* `ffmpeg` y `ffprobe` completos. El paquete `ffmpeg-free` de Fedora puede venir
-  sin el *encoder* `libopus`, así que se instala el de **RPM Fusion**:
-
-```bash
-# 1. Habilitar RPM Fusion (una sola vez)
-sudo dnf install \
-  https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-
-# 2. Instalar ffmpeg completo (con libopus)
-sudo dnf install ffmpeg
-
-# 3. Si ya tenías ffmpeg-free, cámbialo por el de RPM Fusion
-sudo dnf swap ffmpeg-free ffmpeg --allowerasing
-```
-
-`yt-dlp` 2026 necesita además un **runtime de JavaScript** (EJS) para extraer
-todos los formatos. Instala `deno` (el que usa por defecto) o `nodejs`:
-
-```bash
-sudo dnf install deno      # Fedora 39+
-# o bien
-sudo dnf install nodejs    # ytm-dl habilita node automáticamente
-```
-
-`ytm-dl doctor` comprueba cuál está disponible.
-
-Comprueba que el encoder existe:
-
-```bash
-ffmpeg -hide_banner -codecs | grep libopus
-```
-
-`ytm-dl doctor` verifica todo esto automáticamente y sugiere el comando exacto
-cuando algo falta (sin ejecutarlo).
-
-## GUI (opcional)
-
-PySide6 es un **extra opcional**; la CLI no lo necesita:
-
-```bash
-pip install -e ".[gui]"     # instala PySide6 (Qt 6)
-ytm-dl gui                  # o: ytm-dl-gui
-```
-
-* Ventanas independientes: **cola** (tabla con progreso, filtros, controles y
-  resumen), **vista previa** (dos fases: lista rápida y enriquecimiento con
-  portadas; selección por casilla), **suscripciones** (contadores, buscar
-  novedades, aceptar/descartar sugerencias) y **ajustes** (todos los campos de
-  `config.toml` con validación y pestaña de diagnóstico).
-* Nada largo corre en el hilo de la interfaz: resolución, sincronización,
-  diagnóstico y cola van en hilos; los eventos del núcleo llegan a Qt como
-  señales.
-* La GUI comparte el bloqueo de instancia única de la CLI: si otra instancia
-  tiene la cola, lo indica y deshabilita **Iniciar**.
-* La carpeta elegida en la vista previa o con `--dest` se guarda **en cada
-  pista** al encolar: sobrevive a interrupciones y reinicios. Guardar Ajustes
-  se aplica sin reiniciar la aplicación.
-* Cada playlist tiene además su carpeta `Playlists/<Nombre>/` con enlaces
-  físicos (modo `hardlink` por defecto, `copy` u `off`) y su `.m3u8` en el orden
-  original. Se repara con `ytm-dl library playlists rebuild`.
-* La tabla ordena por claves reales (fecha de descarga, bytes, progreso) y las
-  columnas visibles, anchos y orden se recuerdan entre sesiones.
-* Capturas: `docs/capturas/`. Guion de prueba manual:
-  `docs/fase6_checklist_manual.md`. Detalles de la fase:
-  `docs/fase6b_hallazgos.md`.
-
-## Instalación (entorno virtual)
+## Instalación en un comando (Fedora)
 
 ```bash
 git clone <este-repo> ytm-dl && cd ytm-dl
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+bash scripts/install.sh
 ```
 
-El comando `ytm-dl` queda disponible dentro del entorno virtual.
+El script:
 
-## Uso
+1. comprueba Fedora, Python 3 con `venv`, un runtime de JavaScript (`node` o
+   `deno`), `ffmpeg` con `libopus` y `libnotify`; si falta algo muestra los
+   comandos exactos de `dnf` (incluida RPM Fusion) y **pregunta antes de usar
+   `sudo`**;
+2. crea el entorno en `~/.local/share/ytm-dl/venv` e instala el proyecto con la
+   GUI;
+3. deja `~/.local/bin/ytm-dl` y `~/.local/bin/ytm-dl-gui` (avisa si ese
+   directorio no está en `PATH`);
+4. ejecuta `config init` (sin sobrescribir), `db init` (con **copia de
+   seguridad automática** si hay migraciones pendientes) y `doctor`;
+5. instala la entrada de menú y el icono. El **timer no se activa**.
+
+Es idempotente: puedes repetirlo sin miedo. Variables para instalaciones
+alternativas o pruebas:
 
 ```bash
-ytm-dl --version                  # versión instalada
-ytm-dl config init                # crea ~/.config/ytm-dl/config.toml
-ytm-dl config init --force        # sobrescribe uno existente
-ytm-dl config show                # configuración efectiva y origen de cada valor
-ytm-dl db init                    # crea/migra la base de datos
-ytm-dl doctor                     # diagnóstico del entorno (sale != 0 si algo falla)
-ytm-dl doctor -v                  # diagnóstico con log DEBUG
+YTM_DL_PREFIX=~/pruebas/ytm-dl YTM_DL_BIN_DIR=~/pruebas/bin \
+XDG_CONFIG_HOME=~/pruebas/config XDG_DATA_HOME=~/pruebas/data \
+bash scripts/install.sh
 ```
 
-### `resolve`
+### Actualizar
 
 ```bash
-ytm-dl resolve "https://music.youtube.com/watch?v=GaEG7K2xs6o"
-ytm-dl resolve "https://music.youtube.com/playlist?list=OLAK5uy_..."   # álbum
-ytm-dl resolve "https://music.youtube.com/playlist?list=PL..."          # playlist
-ytm-dl resolve "https://music.youtube.com/watch?v=...&list=RDAMVM..."   # radio
-ytm-dl resolve <url> --save            # guarda fuente y pistas como pendientes
-ytm-dl resolve <url> --json            # solo JSON por stdout (para la GUI)
-ytm-dl resolve <url> --no-enrich       # sin consultas de año/álbum (rápido)
-ytm-dl resolve <radio> --limit 50      # tope de pistas para radios (por defecto 100)
+bash scripts/update.sh      # o: ytm-dl update
 ```
 
-* Formatos aceptados: canción, álbum (`playlist?list=OLAK5uy_…` o
-  `browse/MPREb_…`), playlist y radio, en `music.youtube.com`, `youtube.com`,
-  `m.youtube.com` o `youtu.be`. Una URL de canal o de otro sitio devuelve
-  **código 2** con la lista de formatos válidos.
-* El álbum trae año y número de pista; en las playlists el año se completa
-  consultando el álbum de cada pista, **una sola vez por álbum** (caché en
-  memoria). `--no-enrich` desactiva esas consultas.
-* Las pistas sin `videoId`, bloqueadas o repetidas se omiten con `WARNING` y
-  se cuentan en el resumen; nunca detienen la resolución.
-* `--save` es idempotente: repetirlo no duplica nada y **no toca**
-  `status`/`file_path` de pistas ya descargadas.
-* Códigos de salida: `0` correcto, `1` error de red/resolución/guardado,
-  `2` URL no soportada o uso incorrecto.
-* El detalle real de la API está en [`docs/fase2_hallazgos.md`](docs/fase2_hallazgos.md).
+Actualiza `yt-dlp` y `ytmusicapi` (y el proyecto si está instalado desde el
+repositorio), muestra versiones antes/después y ejecuta `doctor`.
 
-### `download`
+### Desinstalar
 
 ```bash
-ytm-dl download "https://music.youtube.com/watch?v=GaEG7K2xs6o"
-ytm-dl download GaEG7K2xs6o          # si ya está en la base de datos
-ytm-dl download <url> --format m4a   # fuerza AAC/MP4 en vez de Opus/Ogg
-ytm-dl download <url> --dest ~/Música/otra
-ytm-dl download <url> --dry-run      # muestra formato, fuente, ruta y etiquetas
-ytm-dl download <url> --force        # vuelve a bajar aunque ya esté hecha
+bash scripts/uninstall.sh                # conserva música, BD y configuración
+bash scripts/uninstall.sh --purge-data   # borra también BD, copias y config (pide BORRAR)
 ```
 
-* Descarga el mejor stream de audio **sin recodificar**: Opus dentro de WebM se
-  remuxea a Ogg con `ffmpeg -c:a copy`; si no hay Opus se usa AAC en MP4. Nada
-  se reescribe: los paquetes Opus del archivo final son idénticos a los de
-  YouTube (verificado por SHA-256). Si se pidió Opus y solo hay AAC, se avisa.
-* Todo ocurre en `music_dir/.ytm-dl-tmp/` y solo al final, ya verificado y
-  etiquetado, el archivo se mueve a su sitio con `os.replace`.
-* La duración real se comprueba con `ffprobe` contra la de la base de datos
-  (±3 s); si no cuadra, se descarta.
-* Etiquetas: `TITLE`, `ARTIST`, `ALBUM`, `ALBUMARTIST`, `DATE`, `TRACKNUMBER` y
-  portada (JPEG ≤1200 px) incrustada; además `cover.jpg` en la carpeta del
-  álbum si aún no existe.
-* `ATV` se descarga tal cual; un `OMV` con `counterpart` baja el audio oficial
-  de la contraparte; `OMV` suelto y `UGC` se bajan con aviso y nota en la BD.
-* Un enlace de álbum, playlist o radio descarga **la lista completa** por la
-  cola (ver abajo). En una canción suelta los códigos son `0` ok, `1` fallo de
-  descarga/etiquetado, `2` uso.
-* Detalles de la API, del remux y de los tiempos: [`docs/fase3_hallazgos.md`](docs/fase3_hallazgos.md).
+La música **nunca** se borra por el desinstalador.
 
-### `queue`
+## Primeros pasos
 
 ```bash
-ytm-dl download "<playlist o álbum>" --concurrency 2   # descarga la lista
-ytm-dl download "<playlist>" --dry-run                 # cuántas faltan, espacio, destino
-ytm-dl queue run                                       # todas las pendientes de la BD
-ytm-dl queue status                                    # conteos, reintentos y errores
-ytm-dl queue retry --all-errors                        # reencolar errores
-ytm-dl queue retry <video_id>                          # una pista concreta
-ytm-dl queue verify                                    # done sin archivo → pendiente
+ytm-dl doctor                  # diagnóstico del entorno
+ytm-dl config show             # configuración efectiva y de dónde viene
+ytm-dl gui                     # o: ytm-dl-gui
 ```
 
-* La cola es persistente: cada pista pasa por `pending → downloading → done |
-  error`. Un fallo **transitorio** (red, 5xx, 429) vuelve a `pending` con
-  `next_attempt_at` creciente; uno **permanente** (no disponible, región, edad)
-  va a `error` sin más intentos. Al agotar `max_retries`, error.
-* Cada trabajador tiene su propia conexión SQLite y reclama pistas con una
-  sentencia atómica: dos hilos nunca descargan la misma.
-* Un **limitador global** espacia los inicios de descarga (`pause_min_s` /
-  `pause_max_s`). Ante señales de límite (429, «sign in to confirm»…) toda la
-  cola se enfría 30→60→…→600 s y baja a un trabajador hasta encadenar 3
-  descargas buenas; tras 5 fallos transitorios seguidos la cola se detiene sin
-  consumir los reintentos de las pendientes.
-* **Ctrl+C** una vez: no se toman pistas nuevas y termina la que está en curso
-  (código 130). Dos veces: cancela y devuelve a `pending` lo que estaba en
-  vuelo. Si el proceso muere de golpe (`kill -9`), la siguiente ejecución
-  recupera esas pistas y limpia los temporales (`music_dir/.ytm-dl-tmp`).
-* Solo una instancia a la vez (`flock` en `~/.local/state/ytm-dl/queue.lock`).
-* Antes de empezar se comprueba el espacio libre (media real de la BD o 5,5 MB
-  por pista; `--ignore-space` lo omite) y se vigila durante la ejecución.
-* El resumen final lista descargadas, ya existentes, errores con motivo, tiempo,
-  descargas por minuto, bytes escritos y las pistas bajadas de **fuentes no
-  oficiales** (OMV sin contraparte / UGC) para revisarlas a mano.
+Desde el menú de aplicaciones verás «ytm-dl» con su icono; en Wayland la ventana
+se asocia a su entrada (`StartupWMClass=ytm-dl`).
 
-### `sub` y `sync` (suscripciones y novedades)
+### Configuración (`~/.config/ytm-dl/config.toml`)
 
-```bash
-ytm-dl sub add "<playlist o álbum>" --format m4a --dest ~/Música/rap
-ytm-dl sub add "<playlist>" --download-now     # suscribe y descarga lo que falte
-ytm-dl sub list [--json]                       # contadores, novedades y última revisión
-ytm-dl sub remove <id|url>                     # sin borrar pistas ni archivos
-
-ytm-dl sync                    # revisa todas las suscripciones
-ytm-dl sync <id|url> --json    # una fuente, solo datos
-ytm-dl sync suggestions        # sugerencias pendientes
-ytm-dl sync accept --all       # confirma y descarga (o <video_id>…)
-ytm-dl sync dismiss <video_id> # descarta para siempre
-```
-
-* La **línea base** se fija al suscribirse: lo que ya está en la lista no es
-  novedad. `sync` consulta la lista sin enriquecer (≈1,5 s para 123 pistas
-  frente a ≈85 s de una resolución completa) y solo enriquece lo nuevo.
-* Clasifica cada cambio: nueva, ya en tu biblioteca (solo se vincula), ya en la
-  cola, posible duplicado (mismo título/artista y duración ±2 s) y desaparecida.
-  Una pista que sale de la lista queda marcada (`removed_at`); **nunca se borra
-  un archivo ni una pista**.
-* **Protecciones**: respuesta incompleta, vacía, error de red o caída de más del
-  50 % de las pistas conocidas (listas de 10+) ⇒ no se toca nada y se informa.
-* Nada se descarga hasta que aceptes: la cola ignora las sugerencias sin
-  confirmar (`queue run` global incluido).
-* Códigos de salida de `sync`: **0** sin novedades, **10** con sugerencias
-  pendientes (modo no interactivo), **1** anomalía, **2** uso, **130**
-  interrumpido.
-* Un álbum o playlist OMV se descarga con su **ATV oficial** si la búsqueda
-  encuentra una coincidencia única (título normalizado + duración ±3 s + álbum);
-  si hay ambigüedad se deja el videoclip y se anota el motivo.
-
-### `library` (mantenimiento de la biblioteca)
-
-```bash
-ytm-dl library upgrade [--dry-run]          # re-descarga en audio oficial (ATV)
-ytm-dl library playlists rebuild --all      # crea o repara Playlists/<Nombre>/
-ytm-dl library playlists rebuild --source 15 --mode copy --dry-run
-```
-
-* `upgrade` solo reemplaza pistas con un ATV único y borra el archivo viejo
-  únicamente dentro de las raíces registradas; las playlists se reenlazan solas.
-* `rebuild` es idempotente, no borra nada y admite `hardlink` (defecto, sin
-  espacio extra), `copy` (ocupa el doble) u `off` por suscripción.
-* `--dest`, `--format`, `--template`, `--playlist-folder` y
-  `--playlist-numbering` se pueden usar en `download` y `sub add`.
-
-`-v` / `-q` (antes o después del comando) ajustan el nivel de la consola. El log
-con rotación se escribe en `~/.local/state/ytm-dl/logs/ytm-dl.log`.
-
-### Rutas (estándar XDG)
-
-| Qué | Ruta | Variable |
+| Clave | Por defecto | Notas |
 |---|---|---|
-| Configuración | `~/.config/ytm-dl/config.toml` | `XDG_CONFIG_HOME` |
-| Base de datos | `~/.local/share/ytm-dl/ytm-dl.db` | `XDG_DATA_HOME` |
-| Logs | `~/.local/state/ytm-dl/logs/` | `XDG_STATE_HOME` |
-| Música | `~/Music/ytm-dl/` | `music_dir` en el TOML |
+| `music_dir` | `~/Music/ytm-dl` | Raíz de la biblioteca |
+| `filename_template` | `{album_artist}/{album} ({year})/{track:02d} - {title}` | Debe incluir `{title}` |
+| `concurrency` | `2` | Entre 1 y 3 |
+| `pause_min_s` / `pause_max_s` | `1` / `4` | Pausa aleatoria entre descargas |
+| `audio_format` | `opus` | `opus` o `m4a` |
+| `max_retries` | `3` | Reintentos por fallo transitorio |
+| `playlist_folder` | `hardlink` | `hardlink`, `copy` u `off` |
+| `playlist_numbering` | `false` | Prefijo `001 - ` en la carpeta de playlist |
 
-Si las variables XDG están definidas, las rutas se recalculan sobre ellas.
+Los ajustes de la GUI escriben este mismo archivo y **se aplican sin reiniciar**.
 
-### `config.toml`
+### Rutas
 
-```toml
-music_dir = "/home/tu-usuario/Music/ytm-dl"
-filename_template = "{album_artist}/{album} ({year})/{track:02d} - {title}"
-concurrency = 2          # 1–3
-pause_min_s = 1.0        # pausa aleatoria entre descargas
-pause_max_s = 4.0
-audio_format = "opus"    # "opus" (preferido) o "m4a"; nunca recodifica
-max_retries = 3
-```
+| Qué | Dónde |
+|---|---|
+| Configuración | `~/.config/ytm-dl/config.toml` |
+| Base de datos | `~/.local/share/ytm-dl/ytm-dl.db` |
+| Copias de la BD | `~/.local/share/ytm-dl/backups/` (últimas 5) |
+| Registros | `~/.local/state/ytm-dl/logs/ytm-dl.log` |
+| Música | `~/Music/ytm-dl/` |
+| Timer | `~/.config/systemd/user/ytm-dl-sync.{service,timer}` |
 
-Campos admitidos en la plantilla: `album_artist`, `artist`, `album`, `year`,
-`track`, `title`, `video_id`. Sin archivo se usan los valores por defecto y **no
-se crea nada**; eso solo ocurre con `config init`. Si falta el álbum, la carpeta
-es `Sencillos`; sin año desaparece `(año)`; sin nº de pista, el prefijo `NN - `;
-sin `album_artist` se usa `artist`.
+## GUI
 
-### Base de datos
+Ventanas independientes:
 
-SQLite con `foreign_keys=ON` y `journal_mode=WAL`. Tablas: `tracks` (clave
-`video_id`), `sources` y `source_tracks`. Las versiones se controlan con
-`PRAGMA user_version`; `ytm-dl db init` aplica las migraciones pendientes y es
-idempotente.
+* **Cola de descargas**: progreso real, filtros, orden por cualquier columna
+  (fecha de descarga, tamaño, progreso) y menú del encabezado para
+  mostrar/ocultar «Carpeta» y «Formato». Recuerda anchos, columnas y orden.
+* **Vista previa**: pega un enlace, analiza (lista rápida + metadatos, portadas
+  y selección), elige carpeta/formato/plantilla y descarga solo lo marcado.
+  Avisa cuando todas las pistas ya están en la biblioteca.
+* **Suscripciones**: contadores, buscar novedades, aceptar/descartar
+  sugerencias y opciones por suscripción.
+* **Ajustes**: todos los campos de `config.toml`, diagnóstico y **revisión
+  automática**.
 
-## Pruebas
+Un indicador discreto «N novedades» en la barra de estado abre Suscripciones
+cuando hay sugerencias sin confirmar.
+
+Capturas en `docs/capturas/`; guion manual en
+`docs/fase7_checklist_manual.md`.
+
+## CLI
 
 ```bash
-pytest                    # suite completa, sin red (las de red se omiten)
-pytest -m network         # integración real contra YouTube Music
-ruff check                # lint
-ruff format --check       # formato
+ytm-dl resolve "<url>" [--no-enrich] [--json] [--save] [--limit N]
+ytm-dl download "<url>" [--dest DIR] [--format opus|m4a] [--template T]
+                       [--limit N] [--concurrency N] [--force] [--dry-run]
+                       [--playlist-folder off|hardlink|copy]
+                       [--playlist-numbering|--no-playlist-numbering] [--subscribe]
+ytm-dl download <video_id> [--force]
+ytm-dl queue run|status|retry|verify
+ytm-dl sub add "<url>" [--dest DIR] [--format] [--template] [--download-now]
+ytm-dl sub list [--json] ; ytm-dl sub remove <id|url>
+ytm-dl sync [<id|url>|--json] ; ytm-dl sync suggestions|accept|dismiss
+ytm-dl library upgrade [--dry-run]
+ytm-dl library playlists rebuild [--source ID|--all] [--mode hardlink|copy] [--dry-run]
+ytm-dl db init|backup
+ytm-dl notify-sync
+ytm-dl timer install [--every daily|weekly|HH:MM]|status|uninstall
+ytm-dl desktop install|uninstall
+ytm-dl update
+ytm-dl gui
 ```
 
-Las pruebas unitarias usan `tmp_path`/`monkeypatch` para los directorios XDG,
-`tests/fixtures/*.json` (respuestas reales anonimizadas y recortadas) y binarios
-falsos para `ffmpeg`: no tocan el HOME real ni necesitan internet. Las de la cola
-añaden un cliente de descarga simulado con latencia y fallos programables, reloj
-falso y un caso de estrés de 500 pistas con 3 hilos. Las de
-`@pytest.mark.network` cubren un enlace de cada tipo y una **descarga completa de
-un álbum por la cola**; solo corren a petición.
+Ejemplos reales:
 
-## Estructura
+```bash
+# Una canción a una carpeta concreta
+ytm-dl download "https://music.youtube.com/watch?v=GaEG7K2xs6o" --dest ~/Música/Prueba
 
-```
-src/ytm_dl/
-├── config.py          # rutas XDG, lectura/escritura y validación del TOML
-├── logging_setup.py   # log a archivo con rotación + consola
-├── models.py          # Track, Source, SourceTrack y enumeraciones
-├── db/                # conexión, esquema/migraciones y repositorios
-├── core/              # urls, resolver, clients, persist, downloader, paths,
-│                      # cover, tagger, download (servicio), queue, space, locks,
-│                      # matching (OMV→ATV), subscriptions, sync, enqueue, library
-├── gui/               # PySide6 opcional: app, ventanas, modelos, workers
-└── cli/               # argparse: config, db, doctor, resolve, download, queue,
-                       # sub, sync, library, gui
-docs/fase2_hallazgos.md # lo que devuelve de verdad la API (fase 2)
-docs/fase3_hallazgos.md # formatos, remux, etiquetas y tiempos reales (fase 3)
-docs/fase4_hallazgos.md # cola: tiempos, límites, interrupciones y recuperación
-docs/fase5_hallazgos.md # OMV→ATV, ruta rápida de sync y protecciones
-docs/fase6_checklist_manual.md  # guion de prueba manual de la GUI
-docs/capturas/       # capturas de las ventanas (offscreen, datos reales)
-tests/fixtures/         # respuestas reales anonimizadas
+# Un álbum completo (con su ATV oficial si existe)
+ytm-dl download "https://music.youtube.com/playlist?list=OLAK5uy_nlyLo7NWbsfom-CbEH4vpxghVIaoegeYc"
+
+# Una radio, solo 8 pistas
+ytm-dl download "https://music.youtube.com/watch?v=GaEG7K2xs6o&list=RDAMVMGaEG7K2xs6o" --limit 8
+
+# Suscribirse y detectar novedades
+ytm-dl sub add "https://music.youtube.com/playlist?list=PLBMS2cQ-Q6hA" --format opus
+ytm-dl sync                # 0 sin novedades · 10 con sugerencias · 1 anomalía
+ytm-dl sync accept --all   # descarga lo confirmado
+
+# Mantenimiento
+ytm-dl library upgrade --dry-run
+ytm-dl library playlists rebuild --all
+ytm-dl db backup
+ytm-dl doctor
 ```
 
-`core/` y `db/` nunca importan `cli/` ni `gui/`; la CLI y la futura GUI son capas
-delgadas sobre el núcleo (hay una prueba que lo verifica).
+### Cola: qué garantiza
+
+* Estados `pending → downloading → done | error`; un fallo transitorio vuelve a
+  `pending` con `next_attempt_at` creciente y uno permanente va a `error`.
+* Reclamo atómico en SQLite, una conexión por trabajador y limitador global de
+  ritmo. Ante 429 o «sign in» la cola se enfría (30→600 s) y baja la
+  concurrencia; tras varios fallos seguidos se detiene sin gastar reintentos.
+* `Ctrl+C` termina la pista en curso (código 130); `kill -9` se recupera al
+  arrancar («N pistas a medias») limpiando temporales.
+* `queue verify` devuelve a `pending` las pistas `done` cuyo archivo desapareció;
+  `--force` reencola y solo borra el archivo viejo dentro de raíces registradas.
+* Resumen final: descargadas, ya existentes, errores con motivo, tiempo,
+  descargas/minuto, bytes y fuentes no oficiales.
+
+### Estructura de la biblioteca
+
+```
+~/Music/ytm-dl/
+├── Lil Peep/HELLBOY (2016)/
+│   ├── 01 - hellboy.opus            # archivo real, etiquetas y portada dentro
+│   └── cover.jpg
+└── Playlists/
+    └── TikTok Songs/
+        ├── José José - Si Te Parece Poco.opus   # enlace físico (mismo inodo)
+        ├── José José - Condenado.opus
+        └── TikTok Songs.m3u8                    # orden original, rutas relativas
+```
+
+El modo `hardlink` no ocupa espacio extra; si el enlace no es posible se copia
+con un aviso. Una canción retirada de la lista conserva su archivo y su enlace,
+pero sale del `.m3u8`. `library playlists rebuild` repara enlaces y listas de
+forma idempotente.
+
+### Códigos de salida
+
+| Comando | Códigos |
+|---|---|
+| `resolve`, `download` | 0 ok · 1 error de red/descarga · 2 uso/URL no soportada |
+| `sync` | 0 sin novedades · 10 sugerencias pendientes · 1 anomalía · 2 uso · 130 interrumpido |
+| `queue run` | 0 ok · 1 fallo de espacio/instancia/errores · 130 interrumpido |
+| `notify-sync` | 0 sin novedades · 10 notificables · 1 anomalía |
+
+## Revisión automática con notificación
+
+```bash
+ytm-dl timer install --every daily     # o weekly / 09:30
+ytm-dl timer status
+ytm-dl notify-sync                     # lo que ejecuta el timer
+ytm-dl timer uninstall
+```
+
+* El timer ejecuta `notify-sync`: `sync` no interactivo que **nunca descarga ni
+  acepta sugerencias**.
+* Si hay novedades envía **una** notificación resumen (máx. 3 listas nombradas) y
+  no la repite hasta que cambien. Las anomalías tienen su propia notificación.
+* `Persistent=true` recupera la ejecución si el equipo estaba apagado;
+  `RandomizedDelaySec=15m` evita ráfagas; no depende de `network-online.target`.
+* `SuccessExitStatus=10`: «hay sugerencias» no es un fallo del servicio.
+* Sin `notify-send` o sin sesión gráfica se registra y sale sin error.
+
+## Copias de seguridad
+
+Antes de aplicar cualquier migración se crea una copia consistente con la API de
+SQLite en `~/.local/share/ytm-dl/backups/`, conservando las 5 últimas.
+
+```bash
+ytm-dl db backup
+ls ~/.local/share/ytm-dl/backups/
+# Restaurar (con ytm-dl parado):
+cp ~/.local/share/ytm-dl/backups/ytm-dl-v7-20261206-120000.db \
+   ~/.local/share/ytm-dl/ytm-dl.db
+```
+
+## Desarrollo
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,gui]"
+pytest                 # sin red
+pytest -m network      # descargas reales (lento)
+ruff check src tests tools && ruff format --check src tests tools
+```
+
+Reglas del proyecto: `core/` y `db/` no importan `gui/` ni `cli/`; la CLI
+funciona sin PySide6; nada de lógica de negocio en la GUI.
+
+## Limitaciones conocidas (1.0.0)
+
+* **Restricción de edad**: algunas pistas exigen sesión; sin autenticación
+  quedan en `error` («Sign in to confirm your age»). No hay solución dentro del
+  alcance.
+* Solo Fedora está probado. No hay paquete RPM ni Flatpak.
+* YouTube cambia a menudo: si aparecen errores de extracción, `ytm-dl update`
+  suele resolverlo (`doctor` avisa si `yt-dlp` tiene más de 30 días).
+* Las radios se resuelven en el momento (cambian en cada consulta) y no se
+  pueden suscribir.
+* El timer revisa, pero no descarga: aceptar sugerencias es siempre manual.
+
+## Documentación
+
+* `docs/SOLUCION_DE_PROBLEMAS.md` — problemas frecuentes y qué hacer.
+* `docs/ARQUITECTURA.md` — capas, estados, migraciones y decisiones.
+* `docs/fase7_checklist_manual.md` — prueba manual de instalación y timer.
+* `docs/faseN_hallazgos.md` — hallazgos de cada fase.
+* `CHANGELOG.md` — resumen por versión.
 
 ## Licencia
 
