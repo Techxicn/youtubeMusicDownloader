@@ -6,7 +6,9 @@ lógica sin depender de lo que haya instalado en la máquina.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.metadata
+import json
 import os
 import re
 import shutil
@@ -18,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Final
+from urllib.parse import unquote
 
 from ytm_dl.config import Config, db_path
 from ytm_dl.db import SCHEMA_VERSION, connect, current_version
@@ -160,6 +163,82 @@ def _check_ytdlp_age(
         detail=f"{version} tiene {days} días (>{YTLDLP_MAX_AGE_DAYS}); puede fallar la extracción",
         hint="Actualiza con: ytm-dl update",
     )
+
+
+def _path_candidates(executable_name: str, path: str) -> list[Path]:
+    """Todas las copias de un ejecutable en PATH (sin duplicados reales)."""
+    seen: set[Path] = set()
+    found: list[Path] = []
+    for entry in path.split(os.pathsep):
+        if not entry:
+            continue
+        candidate = Path(entry) / executable_name
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            try:
+                key = candidate.resolve()
+            except OSError:
+                key = candidate
+            if key not in seen:
+                seen.add(key)
+                found.append(candidate)
+    return found
+
+
+def _editable_install(package: str = "ytm-dl") -> tuple[bool, Path | None]:
+    """¿El paquete en uso está instalado en modo editable y desde dónde?"""
+    try:
+        distribution = importlib.metadata.distribution(package)
+        text = distribution.read_text("direct_url.json")
+    except (importlib.metadata.PackageNotFoundError, OSError):
+        return False, None
+    if not text:
+        return False, None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return False, None
+    if not data.get("dir_info", {}).get("editable"):
+        return False, None
+    url = data.get("url", "")
+    if url.startswith("file://"):
+        return True, Path(unquote(url[len("file://") :]))
+    return True, None
+
+
+def _check_installation(
+    *,
+    executable: Path | None = None,
+    python_version: Sequence[int] | None = None,
+    candidates: list[Path] | None = None,
+    editable: tuple[bool, Path | None] | None = None,
+) -> list[CheckResult]:
+    """Ejecutable en uso, su Python y copias que sobran en PATH."""
+    in_use = Path(executable) if executable is not None else Path(sys.argv[0])
+    with contextlib.suppress(OSError):
+        in_use = in_use.resolve()
+    version = ".".join(str(part) for part in (python_version or sys.version_info)[:3])
+    is_editable, origin = editable if editable is not None else _editable_install()
+    detail = f"{in_use} · Python {version}"
+    if is_editable:
+        detail += f" · editable desde {origin or 'el repositorio'}"
+    checks = [CheckResult("ejecutable en uso", True, detail)]
+
+    copies = (
+        candidates
+        if candidates is not None
+        else _path_candidates("ytm-dl", os.environ.get("PATH", ""))
+    )
+    if len(copies) > 1:
+        checks.append(
+            CheckResult(
+                "copias de ytm-dl en PATH",
+                True,
+                warning=True,
+                detail=f"{len(copies)}: " + ", ".join(str(path) for path in copies),
+                hint="Deja solo la instalada (~/.local/bin) o ajusta PATH; no se borra nada.",
+            )
+        )
+    return checks
 
 
 def _check_python(python_version: Sequence[int]) -> CheckResult:
@@ -321,6 +400,7 @@ def collect_checks(
     checks.append(_check_libopus(ffmpeg_path, runner))
     checks.append(_check_js_runtime(which=which, run=runner))
 
+    checks.extend(_check_installation())
     checks.extend(_check_packages(package_version))
     age_warning = _check_ytdlp_age(package_version)
     if age_warning is not None:
@@ -336,6 +416,7 @@ __all__ = [
     "REQUIRED_PACKAGES",
     "YTLDLP_MAX_AGE_DAYS",
     "CheckResult",
+    "_check_installation",
     "collect_checks",
     "has_libopus",
     "ytdlp_age_days",

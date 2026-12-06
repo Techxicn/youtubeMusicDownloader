@@ -4,6 +4,21 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=scripts/shellenv.sh
+. "$SCRIPT_DIR/shellenv.sh"
+
+DEV=0
+for arg in "$@"; do
+  case "$arg" in
+    --dev) DEV=1 ;;
+    -h|--help)
+      echo "Uso: $0 [--dev]"
+      echo "  --dev  instala el proyecto en modo editable (desarrollo)"
+      exit 0
+      ;;
+    *) echo "Opción desconocida: $arg" >&2; exit 2 ;;
+  esac
+done
 
 PREFIX="${YTM_DL_PREFIX:-$HOME/.local/share/ytm-dl}"
 BIN_DIR="${YTM_DL_BIN_DIR:-$HOME/.local/bin}"
@@ -112,8 +127,18 @@ install_venv() {
     ok "Entorno virtual ya existente (se reutiliza)."
   fi
   info "Instalando ytm-dl con la GUI (puede tardar unos minutos)…"
+  if [[ "${YTM_DL_SKIP_PIP:-0}" == "1" ]]; then
+    warn "YTM_DL_SKIP_PIP=1: se omite pip (solo para pruebas del instalador)."
+    return
+  fi
   "$VENV/bin/python" -m pip install --upgrade pip >/dev/null
-  "$VENV/bin/python" -m pip install -e "${ROOT}[gui]"
+  if [[ "$DEV" == "1" ]]; then
+    info "Modo desarrollo: instalación editable desde $ROOT"
+    "$VENV/bin/python" -m pip install -e "${ROOT}[gui]"
+  else
+    # Sin -e: la aplicación instalada no depende de la carpeta del repositorio.
+    "$VENV/bin/python" -m pip install "${ROOT}[gui]"
+  fi
 }
 
 link_binaries() {
@@ -121,10 +146,65 @@ link_binaries() {
   ln -sfn "$VENV/bin/ytm-dl" "$BIN_DIR/ytm-dl"
   ln -sfn "$VENV/bin/ytm-dl-gui" "$BIN_DIR/ytm-dl-gui"
   ok "Enlaces creados en $BIN_DIR"
-  case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
-    *) warn "$BIN_DIR no está en PATH. Añade: export PATH=\"$BIN_DIR:\$PATH\"" ;;
-  esac
+}
+
+configure_path() {
+  local file
+  if ytm_dir_in_path "$BIN_DIR"; then
+    ok "$BIN_DIR ya está en PATH."
+  else
+    while IFS= read -r file; do
+      ytm_install_block "$file" "$BIN_DIR"
+      ok "PATH añadido en $file"
+    done < <(shell_bootstrap_files)
+  fi
+  ytm_install_environment "$BIN_DIR"
+  ok "Sesiones gráficas: $(ytm_environment_file)"
+}
+
+report_conflicts() {
+  local -a found extras
+  mapfile -t found < <(which -a ytm-dl 2>/dev/null | awk '!seen[$0]++')
+  extras=()
+  for candidate in "${found[@]}"; do
+    [[ "$candidate" == "$BIN_DIR/ytm-dl" ]] || extras+=("$candidate")
+  done
+  echo "Comando efectivo: $BIN_DIR/ytm-dl"
+  if [[ ${#extras[@]} -gt 0 ]]; then
+    warn "Otras copias de ytm-dl en PATH (no se borra ninguna):"
+    printf '   - %s\n' "${extras[@]}" >&2
+  fi
+  if [[ -x "$ROOT/.venv/bin/ytm-dl" ]]; then
+    warn "Hay un entorno del repositorio en $ROOT/.venv (no se toca)."
+  fi
+  local user_site
+  user_site="$("$SYSTEM_PYTHON" -c 'import site; print(site.getusersitepackages())' 2>/dev/null || true)"
+  if [[ -n "$user_site" && -d "$user_site/ytm_dl" ]]; then
+    warn "Instalación de pip --user detectada en $user_site (no se toca)."
+  fi
+}
+
+verify_installation() {
+  local shell_bin resolved
+  shell_bin="${SHELL:-/bin/bash}"
+  command -v "$shell_bin" >/dev/null 2>&1 || shell_bin=/bin/bash
+  resolved="$("$shell_bin" -lc 'command -v ytm-dl' 2>/dev/null | tail -1 || true)"
+  if [[ -z "$resolved" ]]; then
+    fail "En una shell nueva, 'ytm-dl' no resuelve. Revisa $BIN_DIR y los archivos de arranque."
+    exit 1
+  fi
+  if [[ "$resolved" != "$BIN_DIR/ytm-dl" ]]; then
+    warn "La shell nueva resuelve '$resolved' (esperado: $BIN_DIR/ytm-dl)."
+  fi
+  if ! "$shell_bin" -lc 'ytm-dl --version' >/dev/null 2>&1; then
+    fail "El lanzador instalado no responde a --version."
+    exit 1
+  fi
+  if ! "$shell_bin" -lc 'cd /tmp && ytm-dl gui --check'; then
+    fail "La GUI no arranca en modo --check desde el lanzador instalado."
+    exit 1
+  fi
+  ok "Verificado en shell nueva: $( "$shell_bin" -lc 'ytm-dl --version' )"
 }
 
 initialise() {
@@ -140,18 +220,25 @@ initialise() {
 }
 
 main() {
-  check_fedora
-  collect_missing
-  maybe_install_deps
+  if [[ "${YTM_DL_SKIP_DEPS:-0}" != "1" ]]; then
+    check_fedora
+    collect_missing
+    maybe_install_deps
+  fi
   install_venv
   link_binaries
   initialise
+  configure_path
+  report_conflicts
+  verify_installation
   ok "Instalación completada."
   echo
   echo "  GUI:   $BIN_DIR/ytm-dl-gui   (o 'ytm-dl gui')"
   echo "  CLI:   $BIN_DIR/ytm-dl"
   echo "  Datos: $PREFIX (BD y entorno); música en ~/Music/ytm-dl"
   echo "  Timer opcional: ytm-dl timer install --every daily"
+  echo
+  echo "Abre una terminal nueva (o ejecuta: exec \$SHELL) para usar 'ytm-dl'."
 }
 
 main "$@"

@@ -2,6 +2,10 @@
 # Desinstala ytm-dl del usuario. Nunca toca música, BD ni configuración por defecto.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/shellenv.sh
+. "$SCRIPT_DIR/shellenv.sh"
+
 PREFIX="${YTM_DL_PREFIX:-$HOME/.local/share/ytm-dl}"
 BIN_DIR="${YTM_DL_BIN_DIR:-$HOME/.local/bin}"
 VENV="$PREFIX/venv"
@@ -46,6 +50,10 @@ fi
 info "Eliminando enlaces de $BIN_DIR…"
 rm -f "$BIN_DIR/ytm-dl" "$BIN_DIR/ytm-dl-gui"
 
+info "Quitando el bloque de PATH de los archivos de arranque…"
+ytm_remove_blocks
+ytm_remove_environment
+
 info "Eliminando entorno virtual $VENV…"
 rm -rf "$VENV"
 
@@ -59,6 +67,7 @@ else
   echo "  - Base de datos: $PREFIX/ytm-dl.db y copias en $PREFIX/backups"
   echo "  - Configuración: $CONFIG_DIR/config.toml"
   echo "  - Registros:     $STATE_DIR/logs"
+  echo "  - PATH:          se ha quitado solo el bloque «# >>> ytm-dl >>>»"
   echo "Para borrarlos también: $0 --purge-data"
 fi
 

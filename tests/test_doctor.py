@@ -430,3 +430,40 @@ class TestUpdateHint:
         assert "ytm-dl update" in update_hint("ERROR: unable to extract nsig")
         assert "ytm-dl update" in update_hint("Signature extraction failed")
         assert update_hint("HTTP Error 404") == ""
+
+
+class TestInstallationChecks:
+    def test_reports_executable_python_editable_and_duplicates(self) -> None:
+        from pathlib import Path
+
+        from ytm_dl.cli.doctor import _check_installation
+
+        checks = _check_installation(
+            executable=Path("/repo/.venv/bin/ytm-dl"),
+            python_version=(3, 14, 10),
+            candidates=[
+                Path("/home/ana/.local/bin/ytm-dl"),
+                Path("/repo/.venv/bin/ytm-dl"),
+            ],
+            editable=(True, Path("/home/ana/code/ytm-dl")),
+        )
+
+        assert checks[0].name == "ejecutable en uso"
+        assert "Python 3.14.10" in checks[0].detail
+        assert "editable desde /home/ana/code/ytm-dl" in checks[0].detail
+        duplicates = [check for check in checks if check.name == "copias de ytm-dl en PATH"]
+        assert duplicates and duplicates[0].warning
+        assert "2:" in duplicates[0].detail
+
+    def test_single_non_editable_copy_has_no_warning(self) -> None:
+        from pathlib import Path
+
+        from ytm_dl.cli.doctor import _check_installation
+
+        checks = _check_installation(
+            executable=Path("/home/ana/.local/bin/ytm-dl"),
+            candidates=[Path("/home/ana/.local/bin/ytm-dl")],
+            editable=(False, None),
+        )
+        assert len(checks) == 1
+        assert "editable" not in checks[0].detail
